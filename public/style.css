@@ -148,3 +148,4 @@ legend{font-weight:700;font-size:18px;padding:0;margin-bottom:8px}legend small{f
   .banniere{height:140px;padding-left:18px}.banniere img{height:140px}
 }
 .rangs label>span>span{display:block;border:0!important;padding:0;min-height:0;font-weight:700}.rangs small{font-weight:400}
+.epuise{opacity:.62}.epuise:hover{box-shadow:none}.fin{font-weight:700;color:var(--rouge);padding:10px 0}

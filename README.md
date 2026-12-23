@@ -16,6 +16,14 @@ npm start
 - Site : http://localhost:3000
 - Cuisine : http://localhost:3000/cuisine (identifiant libre, mot de passe = `ADMIN_PASSWORD` du fichier `.env`)
 
+- Gestion : http://localhost:3000/gestion (mot de passe = `GESTION_PASSWORD`, ou `ADMIN_PASSWORD` s'il est vide)
+
+## Écran de gestion
+
+Ventes, historique des commandes et export Excel, prix et ruptures, stock, horaires et fermetures exceptionnelles.
+Les changements faits là s'appliquent tout de suite et passent avant `config.json` et `public/menu.js`. Ils sont enregistrés dans `DATA_DIR`.
+Les ventes affichées sont celles du site uniquement. Ce n'est pas un logiciel de caisse.
+
 ## Modifier
 
 | Quoi | Où |

@@ -79,3 +79,52 @@ test('mode test : annoncé au client et masqué à Google', async () => {
   E.MODE_TEST = '1';
   try { assert.match(await lire('/'), /noindex/); assert.match(await lire('/mode.js'), /"test":true/); } finally { delete E.MODE_TEST; }
 });
+
+/* ---------- Gestion ---------- */
+const G = require('../gestion.js');
+const lireG = async u => (await fetch(base + u, { headers: auth })).json(), agir = b => post('/api/gestion', b, auth);
+test('gestion : accès protégé, mot de passe séparé de la cuisine', async () => {
+  for (const u of ['/gestion', '/api/gestion', '/api/gestion/sauvegarde', '/api/gestion/commandes']) assert.equal((await fetch(base + u)).status, 401);
+  assert.equal((await post('/api/gestion', { action: 'ouvert', ouvert: false })).status, 401);
+  E.GESTION_PASSWORD = 'patron-seulement';
+  try {
+    const patron = { Authorization: 'Basic ' + Buffer.from('x:patron-seulement').toString('base64') };
+    assert.equal((await fetch(base + '/gestion', { headers: auth })).status, 401);
+    assert.equal((await fetch(base + '/gestion', { headers: patron })).status, 200);
+    assert.equal((await fetch(base + '/cuisine', { headers: patron })).status, 200);
+  } finally { delete E.GESTION_PASSWORD; }
+});
+test('gestion : prix et ruptures appliqués aux commandes', async () => {
+  const total = async () => (await (await post('/api/commandes', cmd())).json()).total;
+  assert.equal((await agir({ action: 'carte', cle: 'tacos/double', prix: 1300 })).status, 200);
+  assert.equal(await total(), 2 * (1300 + 140));
+  assert.equal((await post('/api/commandes', cmd({ totalAffiche: 2680 }))).status, 409);
+  await agir({ action: 'carte', cle: 'tacos/double', prix: null }); assert.equal(await total(), 2680);
+  for (const cle of ['tacos', 'viandes:Kebab']) {
+    await agir({ action: 'carte', cle, rupture: true }); assert.match((await (await post('/api/commandes', cmd())).json()).erreur, /épuisé/);
+    await agir({ action: 'carte', cle, rupture: false }); assert.equal(await total(), 2680);
+  }
+  for (const b of [{ cle: '__proto__', rupture: true }, { cle: 'tacos/double', prix: -1 }, { cle: 'tacos/double', prix: 1.5 }, { cle: 'tacos', prix: 5 }, { cle: 'tacos/double', rupture: true }]) assert.equal((await agir({ action: 'carte', ...b })).status, 400);
+});
+test('gestion : stock', async () => {
+  const s = async () => (await lireG('/api/gestion')).stock;
+  await agir({ action: 'stock', type: 'ajout', nom: 'Pain maison', unite: 'pièces', qte: 10, seuil: 5 });
+  assert.equal((await agir({ action: 'stock', type: 'ajout', nom: 'pain maison', qte: 1, seuil: 0 })).status, 400);
+  const id = (await s())[0].id; await agir({ action: 'stock', type: 'mouvement', id, delta: -12 }); assert.equal((await s())[0].qte, 0);
+  assert.equal((await agir({ action: 'stock', type: 'valeurs', id, qte: 'x', seuil: 1 })).status, 400);
+  await agir({ action: 'stock', type: 'suppression', id }); assert.equal((await s()).length, 0);
+});
+test('gestion : horaires et fermeture exceptionnelle', async () => {
+  const j = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'], horaires = Object.fromEntries(j.map(x => [x, [['11:00', '23:00']]]));
+  assert.equal((await agir({ action: 'reglages', horaires, delaiMinutes: 30, fermetures: ['2026-02-31'] })).status, 400);
+  assert.equal((await agir({ action: 'reglages', horaires, delaiMinutes: 30, fermetures: ['2027-05-01'] })).status, 200);
+  const a = (date, jour) => S.creerCommande(cmd(), { date, jour, minutes: 720 });
+  try { assert.throws(() => a('2027-05-01', 6), /exceptionnellement/); assert.equal(a('2027-05-02', 0).statut, 'nouvelle'); assert.match(await (await fetch(base + '/mode.js')).text(), /"delaiMinutes":30/); }
+  finally { S.config.horaires = {}; S.config.fermetures = []; }
+});
+test('gestion : ventes à l’heure de Paris, sans les annulées ni les impayées', () => {
+  const l = (creee, total, x) => ({ numero: 1, creee, total, statut: 'terminee', mode: 'emporter', lignes: [{ nom: 'Kebab', qte: 2, total }], ...x });
+  const s = G.stats([l('2026-12-22T23:30:00Z', 1000), l('2026-12-23T12:00:00Z', 500, { mode: 'place', paye: true }), l('2026-12-23T12:00:00Z', 900, { statut: 'annulee' }), l('2026-12-23T12:00:00Z', 900, { numero: 0, statut: 'attente' }), l('2026-12-22T12:00:00Z', 700)], '2026-12-23', '2026-12-23');
+  assert.deepEqual([s.total, s.nb, s.annulees, s.enLigne, s.place, s.avant.total, s.heures[0], s.heures[13], s.plats[0].qte], [1500, 2, 1, 500, 1, 700, 1, 1, 4]);
+  assert.throws(() => G.stats([], '2020-01-01', '2026-01-01'), /an maximum/);
+});

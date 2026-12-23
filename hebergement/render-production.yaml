@@ -22,5 +22,7 @@ services:
         value: /data
       - key: TRUST_PROXY
         value: cf
+      - key: GESTION_PASSWORD # écran de gestion, réservé au patron
+        sync: false
       - key: ADMIN_PASSWORD # demandé à l'installation, 10 caractères minimum
         sync: false

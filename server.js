@@ -1,7 +1,7 @@
 'use strict';
 // Serveur du site : fichiers, commandes, paiement Stripe, écran cuisine. Aucune dépendance.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
-const MENU = require('./public/menu.js');
+const MENU = require('./public/menu.js'), G = require('./gestion.js');
 try { process.loadEnvFile(path.join(__dirname, '.env')); } catch {}
 
 const E = process.env;
@@ -18,6 +18,10 @@ fs.mkdirSync(DATA, { recursive: true });
 const FICHIER = path.join(DATA, 'commandes.json');
 let db = { numero: 0, ouvert: true, commandes: [] };
 if (fs.existsSync(FICHIER)) db = JSON.parse(fs.readFileSync(FICHIER, 'utf8')); // illisible = arrêt, pour ne rien écraser
+db.modifs ??= { prix: {}, rupture: {} }; db.stock ??= []; db.reglages ??= {};
+config.fermetures = [];
+const appliquer = () => { MENU.appliquer(db.modifs); Object.assign(config, db.reglages); };
+appliquer();
 function sauver() {
   const tmp = FICHIER + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(db), { mode: 0o600 });
@@ -35,7 +39,7 @@ anonymiser(); setInterval(anonymiser, 864e5).unref();
 const min = h => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
 function maintenant(d = new Date()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d).map(x => [x.type, x.value]));
-  return { jour: JOURS.indexOf(p.weekday), minutes: +p.hour * 60 + +p.minute };
+  return { date: G.dateParis(d), jour: JOURS.indexOf(p.weekday), minutes: +p.hour * 60 + +p.minute };
 }
 function dansHoraires(h, { jour, minutes }) {
   if (!Object.values(h || {}).some(x => x.length)) return true; // horaires non renseignés
@@ -63,12 +67,14 @@ function creerCommande(b, now = maintenant()) {
     // Une heure passée de plus de 12 h est comprise comme « après minuit ».
     const demain = m < now.minutes && now.minutes - m > 720;
     if (!demain && m < now.minutes + config.delaiMinutes) throw new Refus(`Choisissez une heure dans au moins ${config.delaiMinutes} minutes.`);
-    quand = { jour: demain ? (now.jour + 1) % 7 : now.jour, minutes: m };
+    quand = { date: demain && now.date ? G.plusJours(now.date, 1) : now.date, jour: demain ? (now.jour + 1) % 7 : now.jour, minutes: m };
   }
+  if (config.fermetures.includes(quand.date)) throw new Refus('Le restaurant est exceptionnellement fermé ce jour-là.', 409);
   if (!dansHoraires(config.horaires, quand)) throw new Refus(heure ? 'Le restaurant est fermé à cette heure.' : 'Le restaurant est fermé. Choisissez une heure de retrait.', 409);
   if (!Array.isArray(b.lignes) || !b.lignes.length || b.lignes.length > 40) throw new Refus('Votre panier est vide ou trop grand.');
   let lignes; try { lignes = b.lignes.map(MENU.calculer); } catch (e) { throw new Refus(e.message); }
   const total = lignes.reduce((s, l) => s + l.total, 0);
+  if (Number.isInteger(b.totalAffiche) && b.totalAffiche !== total) throw new Refus('Les prix viennent de changer. Rechargez la page pour voir le nouveau total.', 409);
   const c = { id: crypto.randomUUID(), numero: 0, creee: new Date().toISOString(), nom, telephone, note, mode: b.mode, heure, paiement: b.paiement, paye: false, statut: b.paiement === 'ligne' ? 'attente' : 'nouvelle', lignes, total };
   if (c.statut === 'nouvelle') c.numero = ++db.numero;
   db.commandes.push(c); sauver();
@@ -148,16 +154,19 @@ async function lireJson(req) {
   throw new Refus('Requête illisible.');
 }
 const sha = x => crypto.createHash('sha256').update(x).digest();
-function cuisineAutorisee(req, res) {
-  const mdp = E.ADMIN_PASSWORD || '';
-  if (mdp.length < 10) throw new Refus('Écran cuisine désactivé : définir ADMIN_PASSWORD (10 caractères minimum).', 503);
+// GESTION_PASSWORD réserve la gestion au patron ; sans lui, le mot de passe cuisine ouvre les deux écrans.
+const cuisineAutorisee = (req, res) => autoriser(req, res, 'Cuisine', [E.ADMIN_PASSWORD, E.GESTION_PASSWORD]);
+const gestionAutorisee = (req, res) => autoriser(req, res, 'Gestion', [E.GESTION_PASSWORD || E.ADMIN_PASSWORD]);
+function autoriser(req, res, zone, possibles) {
+  const mdps = possibles.filter(m => m && m.length >= 10);
+  if (!mdps.length) throw new Refus('Écran désactivé : définir un mot de passe de 10 caractères minimum (ADMIN_PASSWORD ou GESTION_PASSWORD).', 503);
   const [t, v] = String(req.headers.authorization || '').split(' ');
   if (t === 'Basic' && v) {
     const recu = Buffer.from(v, 'base64').toString(), i = recu.indexOf(':');
-    if (crypto.timingSafeEqual(sha(recu.slice(i + 1)), sha(mdp))) return true;
+    if (mdps.some(m => crypto.timingSafeEqual(sha(recu.slice(i + 1)), sha(m)))) return true;
     limiter(req, 'mdp', 20);
   }
-  res.setHeader('WWW-Authenticate', 'Basic realm="Cuisine", charset="UTF-8"');
+  res.setHeader('WWW-Authenticate', `Basic realm="${zone}", charset="UTF-8"`);
   throw new Refus('Mot de passe requis.', 401);
 }
 const publique = c => ({ id: c.id, numero: c.numero, statut: c.statut, total: c.total, paye: c.paye, heure: c.heure, mode: c.mode });
@@ -168,7 +177,7 @@ async function traiter(req, res) {
 
   if (chemin === '/mode.js' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': TYPES['.js'], 'Cache-Control': 'no-store' });
-    return res.end('window.SITE=' + JSON.stringify({ ...config, demo: false, test: !!E.MODE_TEST, ouvert: db.ouvert, carte: !!E.STRIPE_SECRET_KEY }).replace(/</g, '\\u003c'));
+    return res.end('window.SITE=' + JSON.stringify({ ...config, demo: false, test: !!E.MODE_TEST, ouvert: db.ouvert, modifs: db.modifs, carte: !!E.STRIPE_SECRET_KEY }).replace(/</g, '\\u003c'));
   }
   if (chemin === '/api/commandes' && req.method === 'POST') {
     limiter(req, 'commande', 10);
@@ -208,6 +217,28 @@ async function traiter(req, res) {
     }
     sauver(); return json({ ok: true });
   }
+  if (chemin === '/gestion' || chemin.startsWith('/api/gestion')) {
+    gestionAutorisee(req, res); res.setHeader('Cache-Control', 'no-store');
+    if (chemin === '/gestion' && req.method === 'GET') return fichier(res, path.join(__dirname, 'gestion.html'));
+    const du = u.searchParams.get('du'), au = u.searchParams.get('au');
+    try {
+      if (req.method === 'GET') {
+        if (chemin === '/api/gestion') return json({ nom: config.nom, test: !!E.MODE_TEST, ouvert: db.ouvert, aujourdhui: G.dateParis(Date.now()), modifs: db.modifs, stock: db.stock, reglages: { horaires: config.horaires, delaiMinutes: config.delaiMinutes, fermetures: config.fermetures } });
+        if (chemin === '/api/gestion/stats') return json(G.stats(db.commandes, du, au));
+        if (chemin === '/api/gestion/commandes') { G.periode(du, au); return json(G.entre(db.commandes, du, au).reverse().map(({ session, ...c }) => c)); }
+        if (chemin === '/api/gestion/sauvegarde') { res.setHeader('Content-Disposition', `attachment; filename="sauvegarde-${G.dateParis(Date.now())}.json"`); return json(db); }
+      } else if (req.method === 'POST' && chemin === '/api/gestion') {
+        const b = await lireJson(req);
+        if (b.action === 'ouvert' && typeof b.ouvert === 'boolean') db.ouvert = b.ouvert;
+        else if (b.action === 'carte') G.modifierCarte(MENU, db.modifs, b);
+        else if (b.action === 'reglages') db.reglages = G.reglages(b);
+        else if (b.action === 'stock') G.modifierStock(db.stock, b, crypto.randomUUID());
+        else throw new Refus('Action inconnue.');
+        appliquer(); sauver(); return json({ ok: true, stock: db.stock, modifs: db.modifs });
+      }
+    } catch (e) { if (e.gestion) throw new Refus(e.message); throw e; }
+    throw new Refus('Page introuvable.', 404);
+  }
   if (req.method !== 'GET' && req.method !== 'HEAD') throw new Refus('Méthode non autorisée.', 405);
   let nom; try { nom = decodeURIComponent(chemin); } catch { throw new Refus('Adresse invalide.'); }
   if (nom === '/' || nom === '/index.html') { res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' }); return res.end(pageAccueil()); }
@@ -228,5 +259,5 @@ const serveur = http.createServer((req, res) => {
     res.end(JSON.stringify({ erreur: e instanceof Refus ? e.message : 'Erreur du serveur. Réessayez.' }));
   });
 });
-if (require.main === module) serveur.listen(PORT, () => console.log(`Site : ${SITE}\nCuisine : ${SITE}/cuisine\nPaiement en ligne : ${E.STRIPE_SECRET_KEY ? 'actif' : 'inactif (STRIPE_SECRET_KEY absente)'}`));
+if (require.main === module) serveur.listen(PORT, () => console.log(`Site : ${SITE}\nCuisine : ${SITE}/cuisine\nGestion : ${SITE}/gestion\nPaiement en ligne : ${E.STRIPE_SECRET_KEY ? 'actif' : 'inactif (STRIPE_SECRET_KEY absente)'}`));
 module.exports = { serveur, dansHoraires, creerCommande, signatureValide, config };

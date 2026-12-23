@@ -46,7 +46,7 @@
     { id: 'tacos', nom: 'Tacos', note: 'Sauce fromagère maison, frites à l’intérieur et à l’extérieur. Boisson comprise.', articles: [
       { id: 'tacos', nom: 'Tacos', img: 'tacos', options: ['viandes', 'sauces', 'supplements', 'boisson'], formats: [v('simple', 'Simple', 1050, '1 viande', { viandes: 1 }), v('double', 'Double', 1200, '2 viandes', { viandes: 2 }), v('triple', 'Triple', 1300, '3 viandes', { viandes: 3 })] }
     ] },
-    { id: 'pizzas', nom: 'Pizzas', note: 'Toutes les pizzas : Senior 10 €, Mega 16 €.', articles: [
+    { id: 'pizzas', nom: 'Pizzas', note: '', articles: [
       { titre: 'Base sauce tomate', liste: [
         pizza('margherita', 'Margherita', 'Sauce tomate, mozzarella, origan'),
         pizza('reine', 'Reine', 'Sauce tomate, mozzarella, jambon, champignon, origan'),
@@ -89,6 +89,25 @@
   const articles = {};
   for (const cat of categories) for (const a of cat.articles) for (const x of a.liste || [a]) articles[x.id] = x;
 
+  // Changements faits depuis l'écran de gestion : prix et ruptures. Clés : « mega », « mega/simple », « boisson:Orangina ».
+  for (const a of Object.values(articles)) for (const f of a.formats) f.base = f.prix;
+  for (const g of Object.values(groupes)) for (const x of g.choix) x.base = x.prix;
+  function cles() {
+    const k = {};
+    for (const a of Object.values(articles)) { k[a.id] = 'article'; for (const f of a.formats) k[`${a.id}/${f.id}`] = 'format'; }
+    for (const [id, g] of Object.entries(groupes)) for (const x of g.choix) k[`${id}:${x.nom}`] = 'choix';
+    return k;
+  }
+  function appliquer(m) {
+    const prix = m?.prix || {}, rupture = m?.rupture || {};
+    for (const [id, g] of Object.entries(groupes)) for (const x of g.choix) { x.prix = prix[`${id}:${x.nom}`] ?? x.base; x.epuise = !!rupture[`${id}:${x.nom}`]; }
+    for (const a of Object.values(articles)) {
+      for (const f of a.formats) f.prix = prix[`${a.id}/${f.id}`] ?? f.base;
+      // Un article est aussi épuisé quand un choix obligatoire n'a plus rien à proposer.
+      a.epuise = !!rupture[a.id] || a.options.some(o => groupes[o].min && groupes[o].choix.every(x => x.epuise));
+    }
+  }
+
   // Limites d'un groupe pour un format donné (tacos : 1, 2 ou 3 viandes).
   const limites = (g, f) => ({ min: g.min, max: g.selonFormat ? f.viandes : g.max });
 
@@ -96,6 +115,7 @@
   function calculer(l) {
     const a = l && typeof l.id === 'string' && Object.hasOwn(articles, l.id) ? articles[l.id] : null;
     if (!a) throw new Error('Article inconnu');
+    if (a.epuise) throw new Error(`${a.nom} : épuisé pour le moment`);
     const f = a.formats.find(x => x.id === l.format);
     if (!f) throw new Error(`${a.nom} : format inconnu`);
     const q = l.qte;
@@ -110,6 +130,7 @@
       for (const n of choisis) {
         const ch = g.choix.find(x => x.nom === n);
         if (!ch) throw new Error(`${a.nom} : choix inconnu`);
+        if (ch.epuise) throw new Error(`${a.nom} : « ${n} » est épuisé pour le moment`);
         prix += ch.prix;
       }
       if (choisis.length) details.push(`${g.nom} : ${choisis.join(', ')}`);
@@ -117,6 +138,6 @@
     return { nom: a.nom + (f.nom ? ' ' + f.nom : ''), details, unitaire: prix, qte: q, total: prix * q };
   }
 
-  const MENU = { groupes, categories, articles, limites, calculer };
+  const MENU = { groupes, categories, articles, limites, calculer, cles, appliquer };
   if (typeof module !== 'undefined' && module.exports) module.exports = MENU; else racine.MENU = MENU;
 })(typeof self !== 'undefined' ? self : this);

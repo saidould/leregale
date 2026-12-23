@@ -6,6 +6,8 @@
   const lire = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const ecrire = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
+  MENU.appliquer(SITE.modifs);
+
   /* ---------- Panier (les lignes devenues invalides sont retirées) ---------- */
   let panier = lire('panier', []);
   panier = Array.isArray(panier) ? panier.filter(l => { try { MENU.calculer(l); return true; } catch { return false; } }) : [];
@@ -17,21 +19,26 @@
   /* ---------- Carte ---------- */
   const min = a => Math.min(...a.formats.map(f => f.prix));
   const ou = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' ou ' + l.at(-1) : l[0];
-  const fiche = a => { const n = a.formats.length, une = n === 1, varie = a.formats.some(f => f.prix !== a.formats[0].prix); return `<article id="${a.id === 'tacos' ? 'tacos-menu' : a.id}">
+  const fiche = a => { const n = a.formats.length, une = n === 1, varie = a.formats.some(f => f.prix !== a.formats[0].prix); return `<article id="${a.id === 'tacos' ? 'tacos-menu' : a.id}" class="${a.epuise ? 'epuise' : ''}">
     <img src="img/${a.img}.webp" alt="" width="960" height="720" loading="lazy">
     <div><h3>${esc(a.nom)}</h3><p>${esc(une ? a.formats[0].desc : ou(a.formats.map(f => f.nom)))}</p>
-    <div class="prix"><b>${varie ? '<small>dès</small> ' : ''}${euro(min(a))}</b><button type="button" class="btn jaune" data-id="${a.id}" data-format="${a.formats[0].id}" aria-label="${a.options.length || !une ? 'Choisir' : 'Ajouter'} ${esc(a.nom)}">${a.options.length || !une ? 'Choisir' : 'Ajouter'}</button></div></div></article>`; };
-  const pizza = a => `<div class="pizza"><h4>${esc(a.nom)}</h4><p>${esc(a.formats[0].desc)}</p><div>${a.formats.map(f =>
+    <div class="prix"><b>${varie ? '<small>dès</small> ' : ''}${euro(min(a))}</b>${a.epuise ? '<span class="fin">Épuisé</span>' : `<button type="button" class="btn jaune" data-id="${a.id}" data-format="${a.formats[0].id}" aria-label="${a.options.length || !une ? 'Choisir' : 'Ajouter'} ${esc(a.nom)}">${a.options.length || !une ? 'Choisir' : 'Ajouter'}</button>`}</div></div></article>`; };
+  const pizza = a => `<div class="pizza ${a.epuise ? 'epuise' : ''}" id="plat-${a.id}"><h4>${esc(a.nom)}</h4><p>${esc(a.formats[0].desc)}</p><div>${a.epuise ? '<span class="fin">Épuisé</span>' : a.formats.map(f =>
     `<button type="button" data-id="${a.id}" data-format="${f.id}" aria-label="Ajouter ${esc(a.nom)} ${f.nom}, ${euro(f.prix)}">${f.nom} <b>${euro(f.prix)}</b></button>`).join('')}</div></div>`;
+  const toutes = MENU.categories.find(c => c.id === 'pizzas').articles.flatMap(g => g.liste);
+  const prixPizzas = toutes[0].formats.map((f, i) => { const p = toutes.map(a => a.formats[i].prix), m = Math.min(...p); return `${f.nom} ${p.some(x => x !== m) ? 'dès ' : ''}${euro(m)}`; }).join(', ');
+  document.querySelector('.p-tacos em').textContent = `1, 2 ou 3 viandes, dès ${euro(min(MENU.articles.tacos))}`;
+  document.querySelector('.p-pizzas em').textContent = prixPizzas;
+  document.querySelector('.p-assiette em').textContent = `Frites et boisson, ${euro(min(MENU.articles.assiette))}`;
   $('carte').innerHTML = MENU.categories.map(c => `<section class="rayon" id="${c.id}">
-    ${c.id === 'pizzas' ? `<div class="banniere"><div><h2>${esc(c.nom)}</h2><p>${esc(c.note)}</p></div><img src="img/hero-pizza1.webp" alt="" loading="lazy"></div>` : `<h2>${esc(c.nom)}</h2>${c.note ? `<p class="note">${esc(c.note)}</p>` : ''}`}
+    ${c.id === 'pizzas' ? `<div class="banniere"><div><h2>${esc(c.nom)}</h2><p>${prixPizzas}</p></div><img src="img/hero-pizza1.webp" alt="" loading="lazy"></div>` : `<h2>${esc(c.nom)}</h2>${c.note ? `<p class="note">${esc(c.note)}</p>` : ''}`}
     ${c.articles[0].liste ? c.articles.map(g => `<div class="groupe"><h3>${esc(g.titre)}</h3><div class="pizzas">${g.liste.map(pizza).join('')}</div></div>`).join('')
       : `<div class="grille">${c.articles.map(fiche).join('')}</div>`}</section>`).join('');
   const plats = c => c.articles.flatMap(a => a.liste || [a]);
   /* ---------- Recherche (sans accents ni majuscules) ---------- */
   const simple = s => s.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const index = MENU.categories.flatMap(c => plats(c).map(a => ({
-    el: document.querySelector(`#${c.id} [data-id="${a.id}"]`).closest('article,.pizza'),
+    el: c.id === 'pizzas' ? $('plat-' + a.id) : $(a.id === 'tacos' ? 'tacos-menu' : a.id),
     mots: simple([c.nom, a.nom, ...a.formats.flatMap(f => [f.nom, f.desc]), ...a.options.filter(g => !['boisson', 'sauces', 'supplements'].includes(g)).flatMap(g => MENU.groupes[g].choix.map(x => x.nom))].join(' '))
   })));
   $('recherche').addEventListener('input', e => {
@@ -73,7 +80,7 @@
       ${a.formats.length > 1 ? `<fieldset><legend>Format</legend><div class="choix rangs">${a.formats.map(x => `<label><input type="radio" name="format" value="${x.id}" ${x === f ? 'checked' : ''}><span><span>${esc(x.nom)}${x.desc ? `<small>${esc(x.desc)}</small>` : ''}</span><b>${euro(x.prix)}</b></span></label>`).join('')}</div></fieldset>` : ''}
       <p class="desc" id="p-desc"></p>
       ${a.options.map(gid => { const g = MENU.groupes[gid]; return `<fieldset data-g="${gid}"><legend>${esc(g.nom)} <small></small></legend><div class="choix">${g.choix.map(ch =>
-        `<label><input type="${g.min === 1 && g.max === 1 && !g.selonFormat ? 'radio' : 'checkbox'}" name="${gid}" value="${esc(ch.nom)}" ${(l.options[gid] || []).includes(ch.nom) ? 'checked' : ''}><span>${esc(ch.nom)}${ch.prix ? ` <b>+${euro(ch.prix)}</b>` : ''}</span></label>`).join('')}</div></fieldset>`; }).join('')}
+        `<label><input type="${g.min === 1 && g.max === 1 && !g.selonFormat ? 'radio' : 'checkbox'}" name="${gid}" value="${esc(ch.nom)}" ${(l.options[gid] || []).includes(ch.nom) ? 'checked' : ''} ${ch.epuise ? 'disabled data-fin' : ''}><span>${esc(ch.nom)}${ch.epuise ? ' (épuisé)' : ''}${ch.prix ? ` <b>+${euro(ch.prix)}</b>` : ''}</span></label>`).join('')}</div></fieldset>`; }).join('')}
       <div class="pied"><div class="qte"><button type="button" data-q="-1" aria-label="Moins">−</button><output id="p-qte"></output><button type="button" data-q="1" aria-label="Plus">+</button></div>
       <button class="btn rouge">${index >= 0 ? 'Modifier' : 'Ajouter'} <span id="p-prix"></span></button></div>`;
     majProduit();
@@ -87,7 +94,7 @@
       inputs.filter(i => i.checked).slice(max).forEach(i => i.checked = false);
       const ch = inputs.filter(i => i.checked);
       l.options[gid] = ch.map(i => i.value);
-      if (inputs[0].type === 'checkbox') inputs.forEach(i => i.disabled = !i.checked && ch.length >= max);
+      if (inputs[0].type === 'checkbox') inputs.forEach(i => i.disabled = 'fin' in i.dataset || (!i.checked && ch.length >= max));
       fs.querySelector('small').textContent = min && max === 1 ? '(1 au choix)' : min ? `(de 1 à ${max})` : max === 1 || max >= g.choix.length ? '(facultatif)' : `(facultatif, ${max} maximum)`;
       if (ch.length >= min) fs.classList.remove('manque');
       prix += g.choix.filter(c => l.options[gid].includes(c.nom)).reduce((s, c) => s + c.prix, 0);
@@ -110,7 +117,8 @@
   });
 
   /* ---------- Vitrine d'accueil : les plats mis en avant ---------- */
-  const UNE = ['chicken', 'tacos', 'kebab', 'le-tremblay', 'assiette'].map(id => { const a = MENU.articles[id]; return { a, f: a.formats[0], nom: a.nom }; });
+  const VEDETTES = ['chicken', 'tacos', 'kebab', 'le-tremblay', 'assiette'], dispo = VEDETTES.filter(id => !MENU.articles[id].epuise);
+  const UNE = (dispo.length ? dispo : VEDETTES).map(id => { const a = MENU.articles[id]; return { a, f: a.formats[0], nom: a.nom }; });
   $('vitrine').innerHTML = `${UNE.map((u, i) => `<img src="img/hero-${u.a.img}.webp" alt="${esc(u.nom)}" ${i ? '' : 'fetchpriority="high"'}>`).join('')}
     <button type="button" id="v-choisir"><span id="v-nom"></span><b id="v-prix"></b><i>Choisir</i></button>`;
   $('vignettes').innerHTML = UNE.map((u, i) => `<button type="button" data-v="${i}"><img src="img/mini-${u.a.img}.webp" alt=""><span>${esc(u.nom)}</span></button>`).join('');
@@ -126,6 +134,7 @@
   const defile = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : setInterval(() => { if (document.querySelector('dialog[open]')) return; montrer((une + 1) % UNE.length); if (++tours >= UNE.length) clearInterval(defile); }, 4500);
   for (const e of ['pointerenter', 'focusin', 'click']) for (const z of ['vitrine', 'vignettes']) $(z).addEventListener(e, () => clearInterval(defile));
   $('vignettes').addEventListener('click', e => { const b = e.target.closest('button'); if (b) montrer(+b.dataset.v); });
+  $('v-choisir').hidden = !dispo.length;
   $('v-choisir').onclick = () => ouvrirProduit(UNE[une].a, UNE[une].f.id);
 
   /* ---------- Panier et commande ---------- */
@@ -172,7 +181,7 @@
     if (choisi('quand') === 'heure' && !heure) return refuser('Indiquez une heure de retrait.', 'heure');
     if ($('nom').value.trim().length < 2) return refuser('Indiquez votre nom.', 'nom');
     if (!/^(?:\+33|0033|0)[1-9]\d{8}$/.test($('telephone').value.replace(/[\s.-]/g, ''))) return refuser('Indiquez un numéro de téléphone français valide.', 'telephone');
-    const corps = { lignes: panier, mode: choisi('mode'), paiement: choisi('paiement'), heure, nom: $('nom').value, telephone: $('telephone').value, note: $('note').value };
+    const corps = { lignes: panier, totalAffiche: total(), mode: choisi('mode'), paiement: choisi('paiement'), heure, nom: $('nom').value, telephone: $('telephone').value, note: $('note').value };
     if (SITE.demo) return fini({ demo: true, total: total(), heure, mode: corps.mode, ligne: corps.paiement === 'ligne' });
     $('valider').disabled = true;
     try {
@@ -239,6 +248,8 @@
   function statut() {
     if (!h.some(x => x[1].length)) return;
     const t = Object.fromEntries(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value]));
+    const auj = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    if (SITE.fermetures?.includes(auj)) { $('statut').hidden = false; $('statut').className = 'ferme'; $('statut').textContent = 'Fermé exceptionnellement aujourd’hui'; return; }
     const la = `${t.hour}:${t.minute}`, i = h.findIndex(x => x[0] === t.weekday), jour = h[i]?.[1] || [], veille = h[(i + 6) % 7]?.[1] || [];
     const en = jour.find(([a, b]) => b > a ? la >= a && la < b : la >= a) || veille.find(([a, b]) => b <= a && la < b), suivant = jour.find(([a]) => a > la);
     $('statut').hidden = false; $('statut').className = en ? 'ouvert' : 'ferme';
