@@ -15,9 +15,10 @@ dialog{border:0;border-radius:14px;padding:22px;width:min(720px,calc(100vw - 24p
 </style></head><body>
 <header><h1>Prise de commande</h1><a href="/cuisine">Écran cuisine</a><a href="/gestion">Gestion</a></header>
 <div class="zone"><section><div class="onglets" id="cat"></div><div id="plats"></div></section>
-<section id="cde"><div id="ok" role="status" hidden></div><h2>Commande en cours</h2><div id="lignes"></div><div class="tot"><span>Total</span><span id="total"></span></div>
+<section id="cde"><div id="ok" role="status" hidden></div><h2>Commande en cours</h2><div id="lignes"></div><div id="remises"></div><div class="tot"><span>Total</span><span id="total"></span></div>
 <div class="ch"><div class="duo"><button class="btn" type="button" data-mode="emporter">À emporter</button><button class="btn" type="button" data-mode="place">Sur place</button></div>
 <div class="duo"><label>Nom<input id="nom" maxlength="60" placeholder="Facultatif"></label><label>Téléphone<input id="tel" type="tel" maxlength="20" placeholder="Facultatif"></label></div>
+<div id="fid" hidden><b id="fid-t"></b><label class="cx"><input type="checkbox" id="fid-u"> <span id="fid-l"></span></label></div>
 <div class="duo"><label>Pour quelle heure<input id="heure" type="time"></label><label>Papier<select id="papier"><option value="80">80 mm</option><option value="58">58 mm</option></select></label></div>
 <label>Remarque<input id="note" maxlength="200" placeholder="Sans oignon, table 4..."></label>
 <label class="cx"><input type="checkbox" id="t-client"> Imprimer le ticket client</label><label class="cx"><input type="checkbox" id="t-cuisine"> Imprimer le ticket cuisine</label></div>
@@ -26,13 +27,16 @@ dialog{border:0;border-radius:14px;padding:22px;width:min(720px,calc(100vw - 24p
 <script src="/mode.js"></script><script src="/menu.js"></script><script src="/ticket.js"></script>
 <script>{
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,m=>'&#'+m.charCodeAt(0)+';'),euro=c=>(c/100).toLocaleString('fr-FR',{style:'currency',currency:'EUR'});
-MENU.appliquer(SITE.modifs);let cat=MENU.categories[0].id,panier=[],mode='emporter',choix,derniere;
+MENU.appliquer(SITE.modifs);let cat=MENU.categories[0].id,panier=[],mode='emporter',choix,derniere,client={};
 const liste=c=>c.articles.flatMap(a=>a.liste||[a]);
 function plats(){$('cat').innerHTML=MENU.categories.map(c=>`<button class="btn" data-cat="${c.id}" aria-pressed="${c.id===cat}">${esc(c.court||c.nom)}</button>`).join('');
 $('plats').innerHTML=liste(MENU.categories.find(c=>c.id===cat)).map(a=>`<button data-id="${a.id}" ${a.epuise?'disabled':''}><b>${esc(a.nom)}</b><span>${a.epuise?'Épuisé':(a.formats.length>1?'dès ':'')+euro(Math.min(...a.formats.map(f=>f.prix)))}</span></button>`).join('')}
 function rendre(){$('lignes').innerHTML=panier.map((l,i)=>{const c=MENU.calculer(l);return `<div class="l"><div><b>${esc(c.nom)}</b>${c.details.map(d=>`<small>${esc(d)}</small>`).join('')}</div><b>${euro(c.total)}</b><div class="q"><button class="btn" data-q="-1" data-i="${i}" aria-label="Retirer un ${esc(c.nom)}">−</button><b>${l.qte}</b><button class="btn" data-q="1" data-i="${i}" aria-label="Ajouter un ${esc(c.nom)}">+</button></div></div>`}).join('')||'<p>Touchez un plat pour commencer.</p>';
-$('total').textContent=euro(total());$('envoi').disabled=!panier.length;document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode))}
-const total=()=>panier.reduce((s,l)=>s+MENU.calculer(l).total,0);
+const T=compte();$('remises').innerHTML=T.remises.map(r=>`<div class="l"><span>${esc(r.nom)}</span><b>-${euro(r.montant)}</b></div>`).join('')+(T.pizzaSeule?'<p><b>2e pizza offerte : proposez-en une autre.</b></p>':'');const f=SITE.offres?.fidelite;$('fid').hidden=!f||!client.nom;if(f&&client.nom){$('fid-t').textContent=`${client.nom} : ${client.points} points`;$('fid-u').closest('label').hidden=client.points<f.seuil;$('fid-l').textContent=`Utiliser les points (${f.seuil} points = ${euro(f.valeur)})`}
+$('total').textContent=euro(T.total);$('envoi').disabled=!panier.length;document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode))}
+const compte=()=>MENU.totaux(panier.map(MENU.calculer),{...SITE.offres,points:$('fid-u').checked?client.points:0}),total=()=>compte().total;
+$('fid-u').onchange=()=>rendre();
+$('tel').oninput=async()=>{const t=$('tel').value,n=t.replace(/\D/g,'');if(client.nom){client={};$('fid-u').checked=false;rendre()}if(n.length<10||!SITE.offres?.fidelite)return;try{const r=await fetch('/api/cuisine/client',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({telephone:t})}),j=await r.json();if(r.ok&&j.nom&&$('tel').value===t){client=j;if(!$('nom').value)$('nom').value=j.nom;rendre()}}catch{}};
 function ajouter(l){const m=panier.find(x=>x.qte<20&&JSON.stringify({...x,qte:1})===JSON.stringify(l));if(m)m.qte++;else panier.push(l);$('ok').hidden=true;rendre()}
 function dialogue(){const a=MENU.articles[choix.id],f=a.formats.find(x=>x.id===choix.format);
 $('d').innerHTML=`<h2>${esc(a.nom)}</h2>${a.formats.length>1?`<fieldset><legend>Taille</legend><div class="puces">${a.formats.map(x=>`<button type="button" class="btn" data-f="${x.id}" aria-pressed="${x.id===choix.format}">${esc(x.nom)} ${euro(x.prix)}</button>`).join('')}</div></fieldset>`:''}${a.options.map(g=>{const G=MENU.groupes[g],{min,max}=MENU.limites(G,f),c=choix.options[g]||[];return `<fieldset><legend>${esc(G.nom)} (${min?(max>1?`1 à ${max}`:'obligatoire'):max>1?`${max} maximum`:'facultatif'})</legend><div class="puces">${G.choix.map(x=>`<button type="button" class="btn" data-g="${g}" data-n="${esc(x.nom)}" aria-pressed="${c.includes(x.nom)}" ${x.epuise||(max>1&&!c.includes(x.nom)&&c.length>=max)?'disabled':''}>${esc(x.nom)}${x.prix?' +'+euro(x.prix):''}${x.epuise?' (épuisé)':''}</button>`).join('')}</div></fieldset>`}).join('')}<p id="derr" role="alert" hidden></p><div class="bas"><button type="button" class="btn" data-fermer>Annuler</button><button type="button" class="btn jaune" data-ok>Ajouter</button></div>`}
@@ -50,8 +54,8 @@ for(const [i,k,v] of [['t-client','ticketClient','1'],['t-cuisine','ticketCuisin
 $('papier').value=TICKET.lu('papier','80');$('papier').onchange=()=>TICKET.garder('papier',$('papier').value);
 const types=()=>[$('t-client').checked&&'client',$('t-cuisine').checked&&'cuisine'].filter(Boolean);
 $('ok').onclick=e=>{if(e.target.closest('button'))TICKET.imprimer(derniere,types().length?types():['client'])};
-$('envoi').onclick=async()=>{$('err').hidden=true;$('envoi').disabled=true;try{const r=await fetch('/api/cuisine/commande',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lignes:panier,mode,nom:$('nom').value,telephone:$('tel').value,heure:$('heure').value,note:$('note').value,totalAffiche:total()})}),j=await r.json();if(!r.ok)throw new Error(j.erreur);
-derniere=j;panier=[];for(const i of ['nom','tel','heure','note'])$(i).value='';$('ok').innerHTML=`Commande n° ${j.numero} envoyée en cuisine. <button class="btn" type="button">Réimprimer</button>`;$('ok').hidden=false;rendre();if(types().length)TICKET.imprimer(j,types())}
+$('envoi').onclick=async()=>{$('err').hidden=true;$('envoi').disabled=true;try{const r=await fetch('/api/cuisine/commande',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lignes:panier,mode,nom:$('nom').value,telephone:$('tel').value,heure:$('heure').value,note:$('note').value,totalAffiche:total(),utiliserPoints:$('fid-u').checked})}),j=await r.json();if(!r.ok)throw new Error(j.erreur);
+derniere=j;panier=[];client={};$('fid-u').checked=false;for(const i of ['nom','tel','heure','note'])$(i).value='';$('ok').innerHTML=`Commande n° ${j.numero} envoyée en cuisine. <button class="btn" type="button">Réimprimer</button>`;$('ok').hidden=false;rendre();if(types().length)TICKET.imprimer(j,types())}
 catch(e){$('err').textContent=e instanceof TypeError?'Connexion perdue. Vérifiez sur l’écran cuisine si la commande est arrivée avant de la renvoyer.':e.message;$('err').hidden=false;$('envoi').disabled=!panier.length}};
 plats();rendre()}
 </script></body></html>

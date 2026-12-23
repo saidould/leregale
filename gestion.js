@@ -29,7 +29,7 @@ function stats(commandes, du, au) {
     for (const l of c.lignes) { const p = plats[l.nom] ??= { qte: 0, total: 0 }; p.qte += l.qte; p.total += l.total; }
   }
   const avant = entre(commandes, plusJours(du, -n), plusJours(du, -1)).filter(c => c.statut !== 'annulee');
-  return { total: somme(ok), nb: ok.length, annulees: toutes.length - ok.length, enLigne: somme(ok.filter(c => c.paye)), place: ok.filter(c => c.mode === 'place').length, comptoir: ok.filter(c => c.origine === 'comptoir').length,
+  return { total: somme(ok), nb: ok.length, annulees: toutes.length - ok.length, remises: ok.reduce((s, c) => s + (c.remises || []).reduce((t, r) => t + r.montant, 0), 0), enLigne: somme(ok.filter(c => c.paye)), place: ok.filter(c => c.mode === 'place').length, comptoir: ok.filter(c => c.origine === 'comptoir').length,
     jours: Object.entries(jours).map(([date, x]) => ({ date, ...x })), heures,
     plats: Object.entries(plats).map(([nom, x]) => ({ nom, ...x })).sort((a, b) => b.qte - a.qte || b.total - a.total).slice(0, 10),
     avant: { total: somme(avant), nb: avant.length } };
@@ -63,6 +63,14 @@ function modifierCarte(MENU, modifs, b) {
     else if (Number.isInteger(b.prix) && b.prix >= (cles[b.cle] === 'format' ? 1 : 0) && b.prix <= 20000) modifs.prix[b.cle] = b.prix;
     else erreur('Prix invalide.');
   }
+}
+
+function offres(b) {
+  const p = b.pizza || {}, f = b.fidelite || {}, date = d => d === '' || dateValide(d) ? d : erreur('Date invalide.');
+  const entier = (x, a, z, m) => Number.isInteger(x) && x >= a && x <= z ? x : erreur(m);
+  const pizza = { actif: p.actif === true, du: date(p.du), au: date(p.au) };
+  if (pizza.du && pizza.au && pizza.du > pizza.au) erreur('La fin de l’offre est avant le début.');
+  return { pizza, fidelite: { actif: f.actif === true, parEuro: entier(f.parEuro, 1, 100, 'Points par euro : entre 1 et 100.'), seuil: entier(f.seuil, 10, 100000, 'Points nécessaires : 10 minimum.'), valeur: entier(f.valeur, 50, 10000, 'Remise : entre 0,50 € et 100 €.') } };
 }
 
 /* ---------- Stock ---------- */
@@ -154,4 +162,4 @@ function modifierStock(db, b, MENU, nouvelId) {
   else erreur('Action inconnue.');
   noter(db, x, x.qte - avant, MOTIFS[b.motif]);
 }
-module.exports = { stats, entre, periode, reglages, modifierCarte, modifierStock, sortirStock, rentrerStock, dateParis, plusJours };
+module.exports = { offres, stats, entre, periode, reglages, modifierCarte, modifierStock, sortirStock, rentrerStock, dateParis, plusJours };

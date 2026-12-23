@@ -152,3 +152,48 @@ test('gestion : ventes à l’heure de Paris, sans les annulées ni les impayée
   assert.deepEqual([s.total, s.nb, s.annulees, s.enLigne, s.place, s.avant.total, s.heures[0], s.heures[13], s.plats[0].qte], [1500, 2, 1, 500, 1, 700, 1, 1, 4]);
   assert.throws(() => G.stats([], '2020-01-01', '2026-01-01'), /an maximum/);
 });
+
+/* ---------- Offres et fidélité ---------- */
+const MENU = require('../public/menu.js');
+const pz = (id, format, qte = 1) => ({ id, format, qte, options: {} });
+test('2e pizza offerte : la moins chère de chaque paire', async () => {
+  const t = (l, o = { pizza: true }) => MENU.totaux(l.map(MENU.calculer), o).total;
+  assert.equal(t([pz('reine', 'senior')]), 1000); assert.equal(t([pz('reine', 'senior', 2)]), 1000);
+  assert.equal(t([pz('reine', 'senior'), pz('saumon', 'mega')]), 1600); assert.equal(t([pz('reine', 'senior', 3)]), 2000);
+  assert.equal(t([pz('reine', 'senior', 2), pz('saumon', 'mega')]), 2600); assert.equal(t([pz('reine', 'senior', 2)], {}), 2000);
+  const j = await (await post('/api/commandes', cmd({ lignes: [pz('reine', 'senior', 2)] }))).json(); assert.equal(j.total, 1000);
+  await post('/api/commandes', cmd({ paiement: 'ligne', lignes: [pz('reine', 'senior', 2)] }));
+  assert.equal(recu.get('line_items[0][price_data][unit_amount]'), '1000'); assert.equal(recu.get('line_items[1][quantity]'), null);
+  const of = (await lireG('/api/gestion/offres')).offres;
+  await agir({ action: 'offres', ...of, pizza: { actif: true, du: '2020-01-01', au: '2020-01-02' } });
+  assert.equal((await (await post('/api/commandes', cmd({ lignes: [pz('reine', 'senior', 2)] }))).json()).total, 2000);
+  assert.equal((await agir({ action: 'offres', ...of, fidelite: { ...of.fidelite, seuil: 0 } })).status, 400);
+  await agir({ action: 'offres', ...of });
+});
+test('fidélité : compte, points gagnés à la remise, utilisés, puis rendus', async () => {
+  const f = (b, j) => post('/api/fidelite', b, j ? { Authorization: 'Bearer ' + j } : {}), solde = async j => (await (await fetch(base + '/api/fidelite', { headers: { Authorization: 'Bearer ' + j } })).json()).points;
+  const moi = { action: 'inscription', nom: 'Sam', telephone: '06 11 22 33 44', code: '7391' };
+  for (const x of [{ code: '1234' }, { code: '3344' }, { code: 7391.5 }, { telephone: '12' }, { nom: '' }]) assert.equal((await f({ ...moi, ...x })).status, 400);
+  const { jeton } = await (await f(moi)).json(); assert.equal((await f(moi)).status, 400); assert.equal((await fetch(base + '/api/fidelite')).status, 401);
+  const etat = (id, statut) => post('/api/cuisine', { id, statut }, auth);
+  const c = await (await post('/api/commandes', cmd({ jeton }))).json(); assert.equal(await solde(jeton), 0);
+  await etat(c.id, 'terminee'); await etat(c.id, 'terminee'); assert.equal(await solde(jeton), 26);
+  await etat(c.id, 'prete'); assert.equal(await solde(jeton), 0);
+  const { clients } = await lireG('/api/gestion/offres'), id = clients.find(x => x.telephone === '0611223344').id;
+  await agir({ action: 'client', type: 'points', id, points: 250 });
+  const d = await (await post('/api/commandes', cmd({ jeton, utiliserPoints: true }))).json(); assert.equal(d.total, 1680); assert.equal(await solde(jeton), 50);
+  await etat(d.id, 'annulee'); await etat(d.id, 'annulee'); assert.equal(await solde(jeton), 250); assert.equal((await etat(d.id, 'nouvelle')).status, 409);
+  assert.equal((await post('/api/commandes', cmd({ jeton: 'x'.repeat(32), utiliserPoints: true }))).status, 409);
+  assert.equal((await post('/api/commandes', cmd({ utiliserPoints: true, telephone: moi.telephone }))).status, 409, 'le téléphone seul ne suffit pas');
+  const p = await (await post('/api/commandes', cmd({ jeton, utiliserPoints: true, paiement: 'ligne' }))).json(); assert.equal(await solde(jeton), 50);
+  session = { payment_status: 'unpaid', status: 'open' }; await S.paiementsAbandonnes(-1); assert.equal(await solde(jeton), 50);
+  session.status = 'expired'; await S.paiementsAbandonnes(-1); await S.paiementsAbandonnes(-1); assert.equal(await solde(jeton), 250); assert.ok(p.id);
+  const s = await (await post('/api/cuisine/commande', cmd({ telephone: moi.telephone, utiliserPoints: true }), auth)).json(); assert.equal(s.total, 1680); assert.equal(await solde(jeton), 50);
+  const { code } = await (await agir({ action: 'client', type: 'code', id })).json();
+  assert.equal(await solde(jeton), undefined); assert.equal((await f({ ...moi, action: 'connexion' })).status, 400);
+  assert.equal((await f({ ...moi, action: 'connexion', code })).status, 200);
+  for (let i = 0; i < 5; i++) await f({ ...moi, action: 'connexion', code: '0000' });
+  assert.match((await (await f({ ...moi, action: 'connexion', code })).json()).erreur, /Trop d’essais/);
+  assert.equal((await fetch(base + '/api/gestion/offres')).status, 401);
+  assert.doesNotMatch(JSON.stringify(await lireG('/api/gestion/offres')), /hash|jetons|"sel"/);
+});

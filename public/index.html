@@ -15,6 +15,7 @@
 <header>
   <a class="logo" href="#accueil" data-nom>LE REGALE</a>
   <div class="menu"><a href="#la-carte">La carte</a><a href="#commander">Comment commander</a><a href="#acces">Nous trouver</a></div>
+  <button id="mes-points" class="lien" type="button" hidden>Mes points</button>
   <button id="ouvrir-panier" class="btn jaune" type="button">Panier <b id="nb">0</b></button>
 </header>
 
@@ -34,6 +35,10 @@
     <p><strong id="bref-adresse"></strong><span id="bref-ville"></span></p>
     <p><strong>À emporter ou sur place</strong><span id="bref-delai"></span></p>
     <p><strong>Paiement au choix</strong><span id="bref-paiement"></span></p>
+  </section>
+  <section class="offres" id="offres" aria-label="Offres" hidden>
+    <a id="o-pizza" href="#pizzas" hidden><strong>1 pizza achetée, la 2e offerte</strong><span id="o-pizza-t"></span></a>
+    <button id="o-points" type="button" hidden><strong id="o-points-n"></strong><span id="o-points-t"></span></button>
   </section>
   <section class="promos" aria-label="À découvrir">
     <a class="p-tacos" href="#tacos"><span><strong>Tacos sauce fromagère maison</strong><em>1, 2 ou 3 viandes, dès 10,50 €</em></span><img src="img/hero-tacos.webp" alt=""></a>
@@ -101,13 +106,31 @@
     <label class="champ">Nom<input id="nom" autocomplete="name" maxlength="60"></label>
     <label class="champ">Téléphone<input id="telephone" type="tel" autocomplete="tel" maxlength="20"></label>
     <label class="champ">Remarque (facultatif)<textarea id="note" rows="2" maxlength="200" placeholder="Sans oignon, bien cuit..."></textarea></label>
+    <fieldset id="bloc-points" hidden><legend>Fidélité</legend><p id="bp-texte"></p>
+      <div class="choix" id="bp-choix"><label><input type="checkbox" id="utiliser"><span id="bp-label"></span></label></div>
+      <button type="button" class="btn contour2" id="bp-compte">Créer mon compte ou me connecter</button></fieldset>
     <fieldset><legend>Paiement</legend><div class="choix">
       <label id="opt-ligne"><input type="radio" name="paiement" id="p-ligne" value="ligne"><span>Carte en ligne</span></label>
       <label><input type="radio" name="paiement" id="p-comptoir" value="comptoir" checked><span>Au comptoir</span></label></div></fieldset>
     <p id="erreur" class="erreur" role="alert" hidden></p>
     <button class="btn rouge large" id="valider"></button>
-    <p class="petit">Votre nom et votre téléphone servent uniquement à préparer cette commande.</p>
+    <p class="petit">Votre nom et votre téléphone servent à préparer cette commande et, si vous avez un compte, à gérer vos points.</p>
   </form>
+</dialog>
+
+<dialog id="fidelite" aria-labelledby="f-titre">
+  <div class="tete"><h2 id="f-titre">Mes points</h2><button type="button" class="fermer" data-fermer aria-label="Fermer">×</button></div>
+  <p id="f-regle"></p>
+  <div id="f-compte" hidden><p class="f-points"><b id="f-points"></b> points</p><progress id="f-barre"></progress><p id="f-reste"></p>
+    <p class="petit">Les points s’ajoutent quand votre commande vous est remise.</p><p><button type="button" class="lien" id="f-sortir">Me déconnecter</button> <button type="button" class="lien" id="f-supprimer">Supprimer mon compte</button></p></div>
+  <form id="f-form" novalidate><fieldset><legend>Votre compte</legend><div class="choix">
+      <label><input type="radio" name="f-action" value="inscription" checked><span>Créer un compte</span></label>
+      <label><input type="radio" name="f-action" value="connexion"><span>J’ai déjà un compte</span></label></div></fieldset>
+    <label class="champ" id="f-bloc-nom">Nom<input id="f-nom" autocomplete="name" maxlength="60"></label>
+    <label class="champ">Téléphone<input id="f-tel" type="tel" autocomplete="tel" maxlength="20"></label>
+    <label class="champ"><span id="f-code-l"></span><input id="f-code" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+    <p id="f-erreur" class="erreur" role="alert" hidden></p><button class="btn rouge large" id="f-ok"></button>
+    <p class="petit">Votre nom, votre téléphone et vos points servent au programme de fidélité. Code oublié ? Demandez-en un nouveau au comptoir.</p></form>
 </dialog>
 
 <dialog id="suivi" aria-labelledby="s-titre">
@@ -119,7 +142,8 @@
   <div class="tete"><h2 id="l-titre">Mentions légales</h2><button type="button" class="fermer" data-fermer aria-label="Fermer">×</button></div>
   <dl id="l-liste"></dl>
   <h3>Commandes</h3><p>Prix en euros, taxes comprises. La commande est ferme dès sa validation. S’agissant de repas préparés à la demande et périssables, le droit de rétractation ne s’applique pas (article L221-28 du Code de la consommation).</p>
-  <h3>Vos données</h3><p>Nom, téléphone et contenu de la commande servent à la préparer. Le nom et le téléphone sont effacés après 90 jours. Le paiement par carte est traité par Stripe : le restaurant ne voit jamais votre numéro de carte. Votre panier et vos coordonnées sont aussi gardés dans votre navigateur pour la prochaine commande. Pour consulter ou supprimer vos données, contactez le restaurant.</p>
+  <h3>Vos données</h3><p>Nom, téléphone et contenu de la commande servent à la préparer. Le nom et le téléphone sont effacés après 90 jours. Le paiement par carte est traité par Stripe : le restaurant ne voit jamais votre numéro de carte. Votre panier et vos coordonnées sont aussi gardés dans votre navigateur pour la prochaine commande. Le compte de fidélité (nom, téléphone, points) est facultatif. Vous pouvez le supprimer à tout moment depuis « Mes points », et il est effacé après 2 ans sans visite. Pour consulter ou supprimer vos données, contactez le restaurant.</p>
+  <h3>Offres et fidélité</h3><p id="l-offres"></p>
 </dialog>
 
 <script src="mode.js"></script>

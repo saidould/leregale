@@ -1,7 +1,7 @@
 'use strict';
 // Serveur du site : fichiers, commandes, paiement Stripe, écran cuisine. Aucune dépendance.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
-const MENU = require('./public/menu.js'), G = require('./gestion.js');
+const MENU = require('./public/menu.js'), G = require('./gestion.js'), F = require('./fidelite.js');
 try { process.loadEnvFile(path.join(__dirname, '.env')); } catch {}
 
 const E = process.env;
@@ -18,7 +18,13 @@ fs.mkdirSync(DATA, { recursive: true });
 const FICHIER = path.join(DATA, 'commandes.json');
 let db = { numero: 0, ouvert: true, commandes: [] };
 if (fs.existsSync(FICHIER)) db = JSON.parse(fs.readFileSync(FICHIER, 'utf8')); // illisible = arrêt, pour ne rien écraser
-db.modifs ??= { prix: {}, rupture: {} }; db.stock ??= []; db.reglages ??= {}; db.recettes ??= {}; db.mouvements ??= [];
+db.modifs ??= { prix: {}, rupture: {} }; db.stock ??= []; db.reglages ??= {}; db.recettes ??= {}; db.mouvements ??= []; db.clients ??= [];
+// Fidélité : 1 € = 1 point, 100 points = 5 € de remise. Réglable dans Gestion > Offres.
+db.offres ??= { pizza: { actif: true, du: '', au: '' }, fidelite: { actif: true, parEuro: 1, seuil: 100, valeur: 500 } };
+function offresEnCours() {
+  const { pizza: p, fidelite: f } = db.offres, auj = G.dateParis(Date.now());
+  return { pizza: p.actif && (!p.du || auj >= p.du) && (!p.au || auj <= p.au), pizzaAu: p.au, fidelite: f.actif ? { parEuro: f.parEuro, seuil: f.seuil, valeur: f.valeur } : null };
+}
 config.fermetures = [];
 const appliquer = () => { MENU.appliquer(db.modifs); Object.assign(config, db.reglages); };
 appliquer();
@@ -31,7 +37,7 @@ function sauver() {
 function anonymiser() {
   const limite = Date.now() - 90 * 864e5; let n = 0;
   for (const c of db.commandes) if (c.telephone && Date.parse(c.creee) < limite) { c.nom = 'Client'; c.telephone = ''; c.note = ''; n++; }
-  if (n) sauver();
+  if (F.nettoyer(db) || n) sauver();
 }
 anonymiser(); setInterval(anonymiser, 864e5).unref();
 
@@ -74,9 +80,13 @@ function creerCommande(b, now = maintenant(), equipe = false) {
   if (!equipe && !dansHoraires(config.horaires, quand)) throw new Refus(heure ? 'Le restaurant est fermé à cette heure.' : 'Le restaurant est fermé. Choisissez une heure de retrait.', 409);
   if (!Array.isArray(b.lignes) || !b.lignes.length || b.lignes.length > 40) throw new Refus('Votre panier est vide ou trop grand.');
   let lignes; try { lignes = b.lignes.map(MENU.calculer); } catch (e) { throw new Refus(e.message); }
-  const total = lignes.reduce((s, l) => s + l.total, 0);
+  const offres = offresEnCours(), client = offres.fidelite ? (equipe ? F.parTel(db, telephone) : F.parJeton(db, b.jeton)) : undefined;
+  if (b.utiliserPoints === true && !client) throw new Refus('Reconnectez-vous à votre compte pour utiliser vos points.', 409);
+  const { brut, remises, total, pointsUtilises } = MENU.totaux(lignes, { ...offres, points: b.utiliserPoints === true ? client.points : 0 });
+  if (b.paiement === 'ligne' && total < 50) throw new Refus('Pour ce montant, choisissez le paiement au comptoir.');
   if (Number.isInteger(b.totalAffiche) && b.totalAffiche !== total) throw new Refus('Les prix viennent de changer. Rechargez la page pour voir le nouveau total.', 409);
-  const c = { id: crypto.randomUUID(), numero: 0, creee: new Date().toISOString(), nom, telephone, note, mode: b.mode, heure, origine: equipe ? 'comptoir' : 'site', paiement: b.paiement, paye: false, statut: b.paiement === 'ligne' ? 'attente' : 'nouvelle', lignes, total };
+  const c = { id: crypto.randomUUID(), numero: 0, creee: new Date().toISOString(), nom, telephone, note, mode: b.mode, heure, origine: equipe ? 'comptoir' : 'site', paiement: b.paiement, paye: false, statut: b.paiement === 'ligne' ? 'attente' : 'nouvelle', lignes, total, ...(remises.length && { brut, remises }), ...(client && { clientId: client.id, pointsUtilises }) };
+  if (client) { client.points -= pointsUtilises; client.vu = Date.now(); }
   if (c.statut === 'nouvelle') { c.numero = ++db.numero; G.sortirStock(db, c); }
   db.commandes.push(c); sauver();
   return c;
@@ -99,7 +109,9 @@ async function stripe(chemin, corps, cle) {
 async function ouvrirPaiement(c) {
   const p = new URLSearchParams({ mode: 'payment', locale: 'fr', 'payment_method_types[0]': 'card', client_reference_id: c.id, 'metadata[commande]': c.id,
     success_url: `${SITE}/?commande=${c.id}`, cancel_url: `${SITE}/?annule=1`, expires_at: String(Math.floor(Date.now() / 1000) + 31 * 60) });
-  c.lignes.forEach((l, i) => {
+  // Stripe n'accepte pas de ligne négative : avec une remise, une seule ligne au montant final.
+  const lignes = c.remises ? [{ qte: 1, unitaire: c.total, nom: `Commande ${config.nom}`, details: [...c.lignes.map(l => `${l.qte} x ${l.nom}`), ...c.remises.map(r => r.nom)] }] : c.lignes;
+  lignes.forEach((l, i) => {
     const k = `line_items[${i}]`;
     p.set(`${k}[quantity]`, l.qte); p.set(`${k}[price_data][currency]`, 'eur'); p.set(`${k}[price_data][unit_amount]`, l.unitaire);
     p.set(`${k}[price_data][product_data][name]`, l.nom);
@@ -131,6 +143,16 @@ function pageAccueil() {
 <script type="application/ld+json">${JSON.stringify(fiche).replace(/</g, '\\u003c')}</script>`;
   return fs.readFileSync(path.join(PUB, 'index.html'), 'utf8').replace(/<title>.*?<\/title>/, () => `<title>${titre}</title>`).replace('<!--SEO-->', () => seo);
 }
+
+// Paiements abandonnés : la page Stripe expire après 31 minutes, les points utilisés reviennent alors sur le compte.
+async function paiementsAbandonnes(age = 35 * 6e4) {
+  for (const c of db.commandes.filter(x => x.statut === 'attente' && x.session && Date.parse(x.creee) < Date.now() - age)) try {
+    const s = await stripe('checkout/sessions/' + encodeURIComponent(c.session));
+    marquerPayee(c, s);
+    if (!c.paye && s.status === 'expired') { c.statut = 'echec'; F.rendre(db, c); sauver(); }
+  } catch (e) { console.error(e.message); }
+}
+setInterval(() => { if (E.STRIPE_SECRET_KEY) paiementsAbandonnes(); }, 3e5).unref();
 
 /* ---------- HTTP ---------- */
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
@@ -170,7 +192,7 @@ function autoriser(req, res, zone, possibles) {
   res.setHeader('WWW-Authenticate', `Basic realm="${zone}", charset="UTF-8"`);
   throw new Refus('Mot de passe requis.', 401);
 }
-const publique = c => ({ id: c.id, numero: c.numero, statut: c.statut, total: c.total, paye: c.paye, heure: c.heure, mode: c.mode });
+const publique = c => ({ id: c.id, numero: c.numero, statut: c.statut, total: c.total, paye: c.paye, heure: c.heure, mode: c.mode, points: c.pointsGagnes || 0 });
 
 async function traiter(req, res) {
   const u = new URL(req.url, SITE), chemin = u.pathname;
@@ -178,14 +200,31 @@ async function traiter(req, res) {
 
   if (chemin === '/mode.js' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': TYPES['.js'], 'Cache-Control': 'no-store' });
-    return res.end('window.SITE=' + JSON.stringify({ ...config, demo: false, test: !!E.MODE_TEST, ouvert: db.ouvert, modifs: db.modifs, carte: !!E.STRIPE_SECRET_KEY }).replace(/</g, '\\u003c'));
+    return res.end('window.SITE=' + JSON.stringify({ ...config, demo: false, test: !!E.MODE_TEST, ouvert: db.ouvert, modifs: db.modifs, offres: offresEnCours(), carte: !!E.STRIPE_SECRET_KEY }).replace(/</g, '\\u003c'));
   }
   if (chemin === '/api/commandes' && req.method === 'POST') {
     limiter(req, 'commande', 10);
     const c = creerCommande(await lireJson(req));
     if (c.paiement === 'comptoir') return json(publique(c), 201);
     try { return json({ id: c.id, paiement: await ouvrirPaiement(c) }, 201); }
-    catch (e) { console.error(e.message); c.statut = 'echec'; sauver(); throw new Refus('Le paiement en ligne ne répond pas. Réessayez ou payez au comptoir.', 502); }
+    catch (e) { console.error(e.message); c.statut = 'echec'; F.rendre(db, c); sauver(); throw new Refus('Le paiement en ligne ne répond pas. Réessayez ou payez au comptoir.', 502); }
+  }
+  if (chemin === '/api/fidelite') {
+    if (!db.offres.fidelite.actif) throw new Refus('Le programme de fidélité est fermé.', 404);
+    const jeton = String(req.headers.authorization || '').replace(/^Bearer /, ''), moi = F.parJeton(db, jeton);
+    if (req.method === 'GET') { if (!moi) throw new Refus('Reconnectez-vous.', 401); return json(F.vue(moi)); }
+    if (req.method !== 'POST') throw new Refus('Méthode non autorisée.', 405);
+    limiter(req, 'fidelite', 20);
+    const b = await lireJson(req);
+    try {
+      if (b.action === 'inscription') { const r = F.inscrire(db, b); sauver(); return json(r, 201); }
+      if (b.action === 'connexion') try { return json(F.connecter(db, b)); } finally { sauver(); }
+    } catch (e) { if (e.gestion) throw new Refus(e.message); throw e; }
+    if (!moi) throw new Refus('Reconnectez-vous.', 401);
+    if (b.action === 'deconnexion') moi.jetons = moi.jetons.filter(h => h !== sha(jeton).toString('hex'));
+    else if (b.action === 'suppression') db.clients.splice(db.clients.indexOf(moi), 1);
+    else throw new Refus('Action inconnue.');
+    sauver(); return json({ ok: true });
   }
   let m = chemin.match(/^\/api\/commandes\/([\w-]{36})$/);
   if (m && req.method === 'GET') {
@@ -203,6 +242,10 @@ async function traiter(req, res) {
   }
   if (chemin === '/cuisine' && req.method === 'GET') { cuisineAutorisee(req, res); res.setHeader('Cache-Control', 'no-store'); return fichier(res, path.join(__dirname, 'cuisine.html')); }
   if (chemin === '/commande' && req.method === 'GET') { cuisineAutorisee(req, res); res.setHeader('Cache-Control', 'no-store'); return fichier(res, path.join(__dirname, 'commande.html')); }
+  if (chemin === '/api/cuisine/client' && req.method === 'POST') {
+    cuisineAutorisee(req, res);
+    const x = db.offres.fidelite.actif && F.parTel(db, (await lireJson(req)).telephone); return json(x ? { nom: x.nom, points: x.points } : {});
+  }
   if (chemin === '/api/cuisine/commande' && req.method === 'POST') {
     cuisineAutorisee(req, res);
     return json(creerCommande({ ...await lireJson(req), paiement: 'comptoir' }, maintenant(), true), 201);
@@ -219,6 +262,9 @@ async function traiter(req, res) {
     else {
       const c = db.commandes.find(x => x.id === b.id && x.numero);
       if (!c || !['nouvelle', 'preparation', 'prete', 'terminee', 'annulee'].includes(b.statut)) throw new Refus('Commande ou statut inconnu.');
+      if (c.statut === 'annulee' && b.statut !== 'annulee' && c.clientId) throw new Refus('Cette commande est annulée. Refaites-en une nouvelle.', 409);
+      if (b.statut === 'annulee') F.rendre(db, c);
+      if (b.statut === 'terminee') F.gagner(db, c); else F.reprendre(db, c);
       if (b.statut === 'annulee') G.rentrerStock(db, c); else if (c.statut === 'annulee') G.sortirStock(db, c);
       c.statut = b.statut;
     }
@@ -231,17 +277,26 @@ async function traiter(req, res) {
     try {
       if (req.method === 'GET') {
         if (chemin === '/api/gestion') return json({ nom: config.nom, test: !!E.MODE_TEST, ouvert: db.ouvert, aujourdhui: G.dateParis(Date.now()), modifs: db.modifs, stock: db.stock, recettes: db.recettes, mouvements: db.mouvements.slice(-100).reverse(), reglages: { horaires: config.horaires, delaiMinutes: config.delaiMinutes, fermetures: config.fermetures } });
+        if (chemin === '/api/gestion/offres') return json({ offres: db.offres, clients: db.clients.map(c => ({ id: c.id, nom: c.nom, telephone: c.telephone, points: c.points, vu: c.vu || c.cree })).sort((a, b) => b.vu - a.vu) });
         if (chemin === '/api/gestion/stats') return json(G.stats(db.commandes, du, au));
         if (chemin === '/api/gestion/commandes') { G.periode(du, au); return json(G.entre(db.commandes, du, au).reverse().map(({ session, ...c }) => c)); }
         if (chemin === '/api/gestion/sauvegarde') { res.setHeader('Content-Disposition', `attachment; filename="sauvegarde-${G.dateParis(Date.now())}.json"`); return json(db); }
       } else if (req.method === 'POST' && chemin === '/api/gestion') {
-        const b = await lireJson(req);
+        const b = await lireJson(req); let code;
         if (b.action === 'ouvert' && typeof b.ouvert === 'boolean') db.ouvert = b.ouvert;
         else if (b.action === 'carte') G.modifierCarte(MENU, db.modifs, b);
         else if (b.action === 'reglages') db.reglages = G.reglages(b);
         else if (b.action === 'stock') G.modifierStock(db, b, MENU, crypto.randomUUID);
+        else if (b.action === 'offres') db.offres = G.offres(b);
+        else if (b.action === 'client') {
+          const x = db.clients.find(c => c.id === b.id); if (!x) throw new Refus('Client introuvable.');
+          if (b.type === 'points' && Number.isInteger(b.points) && b.points >= 0 && b.points <= 1e6) x.points = b.points;
+          else if (b.type === 'code') code = F.nouveauCode(x);
+          else if (b.type === 'suppression') db.clients.splice(db.clients.indexOf(x), 1);
+          else throw new Refus('Valeur invalide.');
+        }
         else throw new Refus('Action inconnue.');
-        appliquer(); sauver(); return json({ ok: true, stock: db.stock, modifs: db.modifs, recettes: db.recettes, mouvements: db.mouvements.slice(-100).reverse() });
+        appliquer(); sauver(); return json({ ok: true, code, stock: db.stock, modifs: db.modifs, recettes: db.recettes, mouvements: db.mouvements.slice(-100).reverse() });
       }
     } catch (e) { if (e.gestion) throw new Refus(e.message); throw e; }
     throw new Refus('Page introuvable.', 404);
@@ -267,4 +322,4 @@ const serveur = http.createServer((req, res) => {
   });
 });
 if (require.main === module) serveur.listen(PORT, () => console.log(`Site : ${SITE}\nCuisine : ${SITE}/cuisine\nPrise de commande : ${SITE}/commande\nGestion : ${SITE}/gestion\nPaiement en ligne : ${E.STRIPE_SECRET_KEY ? 'actif' : 'inactif (STRIPE_SECRET_KEY absente)'}`));
-module.exports = { serveur, dansHoraires, creerCommande, signatureValide, config };
+module.exports = { serveur, dansHoraires, creerCommande, signatureValide, paiementsAbandonnes, config };

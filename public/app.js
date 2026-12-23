@@ -11,7 +11,10 @@
   /* ---------- Panier (les lignes devenues invalides sont retirées) ---------- */
   let panier = lire('panier', []);
   panier = Array.isArray(panier) ? panier.filter(l => { try { MENU.calculer(l); return true; } catch { return false; } }) : [];
-  const total = () => panier.reduce((s, l) => s + MENU.calculer(l).total, 0);
+  const OFFRES = SITE.offres || {}, FID = OFFRES.fidelite;
+  let jeton = FID ? lire('jeton', null) : null, compte = null;
+  const calcul = () => MENU.totaux(panier.map(MENU.calculer), { ...OFFRES, points: compte && $('utiliser').checked ? compte.points : 0 });
+  const total = () => calcul().total;
   const nombre = () => panier.reduce((s, l) => s + l.qte, 0);
 
   const large = matchMedia('(min-width:1100px)');
@@ -145,17 +148,17 @@
   }
   function majPanier() {
     ecrire('panier', panier);
-    const n = nombre(), t = total();
+    const n = nombre(), T = calcul(), t = T.total;
     $('nb').textContent = n; $('barre').hidden = !n;
     $('barre').innerHTML = `<span>Voir le panier (${n})</span><span>${euro(t)}</span>`;
     $('commande').hidden = !n;
     const lignes = panier.map((l, i) => { const c = MENU.calculer(l); return `<div class="ligne"><div><strong>${esc(c.nom)}</strong><b>${euro(c.total)}</b></div>${c.details.length ? `<p>${c.details.map(esc).join('<br>')}</p>` : ''}
       <div><span>${MENU.articles[l.id].options.length ? `<button type="button" class="lien" data-modif="${i}">Modifier</button>` : ''}<button type="button" class="lien" data-retirer="${i}">Retirer</button></span>
       <div class="qte"><button type="button" data-i="${i}" data-q="-1" aria-label="Un de moins">−</button><output>${l.qte}</output><button type="button" data-i="${i}" data-q="1" aria-label="Un de plus">+</button></div></div></div>`; }).join('');
-    const somme = `<p class="total"><span>Total</span><span>${euro(t)}</span></p>`;
+    const somme = `${T.remises.map(r => `<p class="remise"><span>${esc(r.nom)}</span><span>−${euro(r.montant)}</span></p>`).join('')}${T.pizzaSeule ? '<p class="astuce">Ajoutez une 2e pizza : elle est offerte.</p>' : ''}<p class="total"><span>Total</span><span>${euro(t)}</span></p>`;
     $('lignes').innerHTML = n ? lignes + somme : '<div class="vide"><p>Votre panier est vide.</p><button type="button" class="btn noir" data-fermer>Voir la carte</button></div>';
     $('resume').innerHTML = `<h2>Votre commande</h2>${n ? `<div class="defile">${lignes}</div>${somme}<button type="button" class="btn jaune large" data-finir>Finaliser la commande</button>` : '<p class="creux">Votre panier est vide. Choisissez un plat pour commencer.</p>'}`;
-    majValider();
+    majPoints(t); majValider();
   }
   const choisi = n => document.querySelector(`input[name="${n}"]:checked`).value;
   const majValider = () => { $('valider').textContent = (choisi('paiement') === 'ligne' ? 'Payer ' : 'Commander et payer au comptoir : ') + euro(total()); $('bloc-heure').hidden = choisi('quand') !== 'heure'; };
@@ -181,7 +184,7 @@
     if (choisi('quand') === 'heure' && !heure) return refuser('Indiquez une heure de retrait.', 'heure');
     if ($('nom').value.trim().length < 2) return refuser('Indiquez votre nom.', 'nom');
     if (!/^(?:\+33|0033|0)[1-9]\d{8}$/.test($('telephone').value.replace(/[\s.-]/g, ''))) return refuser('Indiquez un numéro de téléphone français valide.', 'telephone');
-    const corps = { lignes: panier, totalAffiche: total(), mode: choisi('mode'), paiement: choisi('paiement'), heure, nom: $('nom').value, telephone: $('telephone').value, note: $('note').value };
+    const corps = { jeton: jeton || undefined, utiliserPoints: !!compte && $('utiliser').checked && calcul().pointsUtilises > 0, lignes: panier, totalAffiche: total(), mode: choisi('mode'), paiement: choisi('paiement'), heure, nom: $('nom').value, telephone: $('telephone').value, note: $('note').value };
     if (SITE.demo) return fini({ demo: true, total: total(), heure, mode: corps.mode, ligne: corps.paiement === 'ligne' });
     $('valider').disabled = true;
     try {
@@ -197,7 +200,7 @@
   /* ---------- Suivi ---------- */
   const ETAPES = [['nouvelle', 'Commande reçue'], ['preparation', 'En préparation'], ['prete', 'Prête'], ['terminee', 'Remise']];
   function fini(c) {
-    if (c.demo || c.numero) { panier = []; $('note').value = ''; ecrire('client', { nom: $('nom').value, telephone: $('telephone').value }); majPanier(); }
+    if (c.demo || c.numero) { panier = []; $('note').value = ''; ecrire('client', { nom: $('nom').value, telephone: $('telephone').value }); $('utiliser').checked = false; majPanier(); chargerCompte(); }
     if ($('panier').open) $('panier').close();
     $('s-etapes').innerHTML = '';
     if (c.demo) {
@@ -210,7 +213,7 @@
     } else {
       const i = ETAPES.findIndex(x => x[0] === c.statut);
       $('s-titre').textContent = `Commande n° ${c.numero}`;
-      $('s-texte').textContent = `${c.paye ? 'Payée' : 'À régler au comptoir'} : ${euro(c.total)}. ${c.heure ? `Retrait prévu à ${c.heure}.` : `Comptez environ ${SITE.delaiMinutes} minutes.`}`;
+      $('s-texte').textContent = `${c.paye ? 'Payée' : 'À régler au comptoir'} : ${euro(c.total)}. ${c.heure ? `Retrait prévu à ${c.heure}.` : `Comptez environ ${SITE.delaiMinutes} minutes.`}${c.points ? ` Vous avez gagné ${c.points} points.` : ''}`;
       $('s-etapes').innerHTML = ETAPES.map((x, j) => `<li class="${j <= i ? 'fait' : ''}">${x[1]}</li>`).join('');
     }
     if (!$('suivi').open) $('suivi').showModal();
@@ -225,6 +228,50 @@
     minuteur = setTimeout(() => suivre(id), 10000);
   }
   $('suivi').addEventListener('close', () => { clearTimeout(minuteur); if (!SITE.demo) history.replaceState(null, '', '/'); });
+
+  /* ---------- Offres et fidélité ---------- */
+  const regle = FID && `1 € dépensé = ${FID.parEuro} point${FID.parEuro > 1 ? 's' : ''}. ${FID.seuil} points = ${euro(FID.valeur)} de remise.`;
+  const jusquau = OFFRES.pizzaAu ? ` Jusqu’au ${OFFRES.pizzaAu.split('-').reverse().join('/')}.` : '';
+  $('offres').hidden = !OFFRES.pizza && !FID; $('o-pizza').hidden = !OFFRES.pizza; $('o-points').hidden = $('mes-points').hidden = $('bloc-points').hidden = !FID;
+  $('o-pizza-t').textContent = 'La moins chère des deux est offerte.' + jusquau;
+  if (OFFRES.pizza) document.querySelector('.banniere p').textContent = prixPizzas + '. La 2e est offerte.';
+  if (FID) { $('o-points-n').textContent = 'Cumulez des points à chaque commande'; $('o-points-t').textContent = $('f-regle').textContent = regle; }
+  $('l-offres').textContent = [OFFRES.pizza && `Pour 1 pizza achetée, une 2e est offerte : pour chaque paire, la moins chère est gratuite. Offre valable à emporter et sur place.${jusquau}`, FID && `${regle} Les points sont calculés sur le montant payé, ajoutés à la remise de la commande, et rendus en cas d’annulation. Ils ne sont pas échangeables contre de l’argent.`].filter(Boolean).join(' ') || 'Aucune offre en ce moment.';
+  function majPoints(t) {
+    if (!FID) return;
+    $('mes-points').textContent = compte ? `${compte.points} points` : 'Mes points';
+    const gain = Math.floor(t / 100) * FID.parEuro, assez = !!compte && compte.points >= FID.seuil;
+    $('bp-texte').textContent = compte ? `Vous avez ${compte.points} points. Cette commande vous en rapporte ${gain}.` : `Avec un compte, cette commande vous rapporte ${gain} points.`;
+    $('bp-choix').hidden = !assez; $('bp-compte').hidden = !!compte; $('bp-label').textContent = `Utiliser mes points (${FID.seuil} points = ${euro(FID.valeur)})`;
+    $('f-form').hidden = !!compte; $('f-compte').hidden = !compte;
+    if (compte) { $('f-points').textContent = compte.points; $('f-barre').max = FID.seuil; $('f-barre').value = Math.min(FID.seuil, compte.points);
+      $('f-reste').textContent = assez ? `Vous pouvez utiliser vos points dès maintenant, dans le panier.` : `Encore ${FID.seuil - compte.points} points pour obtenir ${euro(FID.valeur)} de remise.`; }
+  }
+  const fid = (corps) => fetch('/api/fidelite', { method: corps ? 'POST' : 'GET', headers: { ...(jeton && { Authorization: 'Bearer ' + jeton }), 'Content-Type': 'application/json' }, body: corps && JSON.stringify(corps) });
+  function sortir() { jeton = compte = null; ecrire('jeton', null); $('utiliser').checked = false; majPanier(); }
+  async function chargerCompte() {
+    if (!jeton) return;
+    try { const r = await fid(); if (r.status === 401) return sortir(); if (r.ok) { compte = await r.json(); majPanier(); } } catch {}
+  }
+  const fAction = () => document.querySelector('input[name="f-action"]:checked').value;
+  function majF() { const i = fAction() === 'inscription'; $('f-bloc-nom').hidden = !i; $('f-code-l').textContent = i ? 'Choisissez un code à 4 chiffres' : 'Votre code à 4 chiffres'; $('f-ok').textContent = i ? 'Créer mon compte' : 'Me connecter'; $('f-erreur').hidden = true; }
+  const ouvrirCompte = () => { if (!$('f-tel').value) $('f-tel').value = $('telephone').value; if (!$('f-nom').value) $('f-nom').value = $('nom').value; majF(); chargerCompte(); $('fidelite').showModal(); };
+  $('mes-points').onclick = $('o-points').onclick = $('bp-compte').onclick = ouvrirCompte;
+  document.querySelectorAll('input[name="f-action"]').forEach(x => x.onchange = majF);
+  $('utiliser').onchange = majPanier;
+  $('f-form').onsubmit = async e => {
+    e.preventDefault(); $('f-erreur').hidden = true; $('f-ok').disabled = true;
+    try {
+      const r = await fid({ action: fAction(), nom: $('f-nom').value, telephone: $('f-tel').value, code: $('f-code').value }), j = await r.json();
+      if (!r.ok) throw new Error(j.erreur);
+      jeton = j.jeton; ecrire('jeton', jeton); compte = j; $('f-code').value = '';
+      if (!$('nom').value) $('nom').value = j.nom; if (!$('telephone').value) $('telephone').value = j.telephone;
+      majPanier();
+    } catch (x) { $('f-erreur').textContent = x instanceof TypeError ? 'Connexion impossible. Réessayez.' : x.message; $('f-erreur').hidden = false; }
+    finally { $('f-ok').disabled = false; }
+  };
+  $('f-sortir').onclick = async () => { try { await fid({ action: 'deconnexion' }); } catch {} sortir(); };
+  $('f-supprimer').onclick = async () => { if (!confirm('Supprimer votre compte et vos points ? C’est définitif.')) return; try { const r = await fid({ action: 'suppression' }); if (r.ok || r.status === 401) sortir(); } catch {} };
 
   /* ---------- Informations ---------- */
   const vide = SITE.demo ? 'À compléter' : '';
@@ -265,7 +312,7 @@
   if (SITE.carte || SITE.demo) $('p-ligne').checked = true; else $('opt-ligne').hidden = true;
 
   document.addEventListener('click', e => { if (e.target.closest('[data-fermer]')) e.target.closest('dialog').close(); else if (e.target.nodeName === 'DIALOG') e.target.close(); });
-  majPanier();
+  majPanier(); chargerCompte();
   if (!SITE.demo) {
     const q = new URLSearchParams(location.search);
     if (q.get('commande')) suivre(q.get('commande'));

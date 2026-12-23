@@ -24,6 +24,11 @@ Ventes, historique des commandes et export Excel, prix et ruptures, stock, horai
 Les changements faits là s'appliquent tout de suite et passent avant `config.json` et `public/menu.js`. Ils sont enregistrés dans `DATA_DIR`.
 Ce n'est pas un logiciel de caisse : les paiements au comptoir ne sont pas enregistrés.
 
+## Offres et fidélité
+
+Réglables dans Gestion > Offres et clients : 2e pizza offerte (dates facultatives) et points de fidélité.
+Un compte = un téléphone et un code à 4 chiffres (haché). Les points s'ajoutent quand la commande est remise et reviennent si elle est annulée ou jamais payée.
+
 ## Prise de commande et tickets
 
 - http://localhost:3000/commande (mot de passe cuisine) : commandes au comptoir ou par téléphone, envoyées en cuisine.

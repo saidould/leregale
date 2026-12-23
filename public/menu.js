@@ -135,9 +135,25 @@
       }
       if (choisis.length) details.push(`${g.nom} : ${choisis.join(', ')}`);
     }
-    return { nom: a.nom + (f.nom ? ' ' + f.nom : ''), details, cles, unitaire: prix, qte: q, total: prix * q };
+    return { id: a.id, nom: a.nom + (f.nom ? ' ' + f.nom : ''), details, cles, unitaire: prix, qte: q, total: prix * q };
   }
 
-  const MENU = { groupes, categories, articles, limites, calculer, cles, appliquer };
+  // Total avec les offres. o.pizza : la 2e pizza offerte. o.fidelite : { seuil, valeur }. o.points : points que le client veut utiliser.
+  const pizzas = new Set(categories.find(x => x.id === 'pizzas').articles.flatMap(g => g.liste.map(a => a.id)));
+  function totaux(lignes, o = {}) {
+    const brut = lignes.reduce((s, l) => s + l.total, 0), remises = []; let total = brut, pointsUtilises = 0;
+    const prix = lignes.filter(l => pizzas.has(l.id)).flatMap(l => Array(l.qte).fill(l.unitaire)).sort((a, b) => b - a);
+    if (o.pizza && prix.length > 1) { // par paire, la moins chère est offerte
+      const offertes = prix.filter((_, i) => i % 2), m = offertes.reduce((s, x) => s + x, 0);
+      remises.push({ nom: offertes.length > 1 ? `${offertes.length} pizzas offertes` : '2e pizza offerte', montant: m }); total -= m;
+    }
+    if (o.fidelite && o.points) {
+      const n = Math.min(Math.floor(o.points / o.fidelite.seuil), Math.floor(total / o.fidelite.valeur));
+      if (n > 0) { pointsUtilises = n * o.fidelite.seuil; remises.push({ nom: `${pointsUtilises} points utilisés`, montant: n * o.fidelite.valeur }); total -= n * o.fidelite.valeur; }
+    }
+    return { brut, remises, total, pointsUtilises, pizzaSeule: !!o.pizza && prix.length % 2 === 1 };
+  }
+
+  const MENU = { totaux, groupes, categories, articles, limites, calculer, cles, appliquer };
   if (typeof module !== 'undefined' && module.exports) module.exports = MENU; else racine.MENU = MENU;
 })(typeof self !== 'undefined' ? self : this);
