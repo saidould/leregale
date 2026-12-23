@@ -12,8 +12,8 @@
   let panier = lire('panier', []);
   panier = Array.isArray(panier) ? panier.filter(l => { try { MENU.calculer(l); return true; } catch { return false; } }) : [];
   const OFFRES = SITE.offres || {}, FID = OFFRES.fidelite;
-  let jeton = FID ? lire('jeton', null) : null, compte = null;
-  const calcul = () => MENU.totaux(panier.map(MENU.calculer), { ...OFFRES, points: compte && $('utiliser').checked ? compte.points : 0 });
+  let jeton = SITE.demo ? null : lire('jeton', null), compte = null;
+  const calcul = () => MENU.totaux(panier.map(MENU.calculer), { ...OFFRES, points: FID && compte && $('utiliser').checked ? compte.points : 0 });
   const total = () => calcul().total;
   const nombre = () => panier.reduce((s, l) => s + l.qte, 0);
 
@@ -232,46 +232,68 @@
   /* ---------- Offres et fidélité ---------- */
   const regle = FID && `1 € dépensé = ${FID.parEuro} point${FID.parEuro > 1 ? 's' : ''}. ${FID.seuil} points = ${euro(FID.valeur)} de remise.`;
   const jusquau = OFFRES.pizzaAu ? ` Jusqu’au ${OFFRES.pizzaAu.split('-').reverse().join('/')}.` : '';
-  $('offres').hidden = !OFFRES.pizza && !FID; $('o-pizza').hidden = !OFFRES.pizza; $('o-points').hidden = $('mes-points').hidden = $('bloc-points').hidden = !FID;
+  $('offres').hidden = !OFFRES.pizza && !FID; $('o-pizza').hidden = !OFFRES.pizza; $('o-points').hidden = !FID; $('mes-points').hidden = $('bloc-points').hidden = !!SITE.demo;
   $('o-pizza-t').textContent = 'La moins chère des deux est offerte.' + jusquau;
   if (OFFRES.pizza) document.querySelector('.banniere p').textContent = prixPizzas + '. La 2e est offerte.';
   if (FID) { $('o-points-n').textContent = 'Cumulez des points à chaque commande'; $('o-points-t').textContent = $('f-regle').textContent = regle; }
   $('l-offres').textContent = [OFFRES.pizza && `Pour 1 pizza achetée, une 2e est offerte : pour chaque paire, la moins chère est gratuite. Offre valable à emporter et sur place.${jusquau}`, FID && `${regle} Les points sont calculés sur le montant payé, ajoutés à la remise de la commande, et rendus en cas d’annulation. Ils ne sont pas échangeables contre de l’argent.`].filter(Boolean).join(' ') || 'Aucune offre en ce moment.';
+  const GAGNE = { nouvelle: 'Reçue', preparation: 'En préparation', prete: 'Prête', terminee: 'Remise', annulee: 'Annulée' };
   function majPoints(t) {
-    if (!FID) return;
-    $('mes-points').textContent = compte ? `${compte.points} points` : 'Mes points';
-    const gain = Math.floor(t / 100) * FID.parEuro, assez = !!compte && compte.points >= FID.seuil;
-    $('bp-texte').textContent = compte ? `Vous avez ${compte.points} points. Cette commande vous en rapporte ${gain}.` : `Avec un compte, cette commande vous rapporte ${gain} points.`;
-    $('bp-choix').hidden = !assez; $('bp-compte').hidden = !!compte; $('bp-label').textContent = `Utiliser mes points (${FID.seuil} points = ${euro(FID.valeur)})`;
-    $('f-form').hidden = !!compte; $('f-compte').hidden = !compte;
-    if (compte) { $('f-points').textContent = compte.points; $('f-barre').max = FID.seuil; $('f-barre').value = Math.min(FID.seuil, compte.points);
-      $('f-reste').textContent = assez ? `Vous pouvez utiliser vos points dès maintenant, dans le panier.` : `Encore ${FID.seuil - compte.points} points pour obtenir ${euro(FID.valeur)} de remise.`; }
+    $('mes-points').textContent = compte ? 'Mon compte' : 'Se connecter';
+    $('bp-compte').hidden = !!compte; $('f-form').hidden = !!compte; $('f-compte').hidden = !compte; $('f-fid').hidden = !FID;
+    const gain = FID ? Math.floor(t / 100) * FID.parEuro : 0, assez = !!FID && !!compte && compte.points >= FID.seuil;
+    $('bp-choix').hidden = !assez;
+    $('bp-texte').textContent = !FID ? (compte ? `Connecté : ${compte.email}` : 'Retrouvez vos informations et vos commandes.') : compte ? `Vous avez ${compte.points} points. Cette commande vous en rapporte ${gain}.` : `Avec un compte, cette commande vous rapporte ${gain} points.`;
+    if (FID) $('bp-label').textContent = `Utiliser mes points (${FID.seuil} points = ${euro(FID.valeur)})`;
+    if (!compte) return;
+    $('f-mail').textContent = compte.email + (compte.google ? ' (Google)' : ''); $('m-actuel-b').hidden = !compte.motDePasse;
+    if (FID) { $('f-points').textContent = compte.points; $('f-barre').max = FID.seuil; $('f-barre').value = Math.min(FID.seuil, compte.points);
+      $('f-reste').textContent = assez ? 'Vous pouvez utiliser vos points dès maintenant, dans le panier.' : `Encore ${FID.seuil - compte.points} points pour obtenir ${euro(FID.valeur)} de remise.`; }
+    $('f-commandes').innerHTML = compte.commandes?.length ? compte.commandes.map(c => `<p><b>N° ${c.numero}, ${new Date(c.le).toLocaleDateString('fr-FR')} : ${euro(c.total)}</b><br>${c.plats.map(esc).join(', ')}<br><small>${GAGNE[c.statut] || ''}</small></p>`).join('') : '<p>Aucune commande pour le moment.</p>';
   }
-  const fid = (corps) => fetch('/api/fidelite', { method: corps ? 'POST' : 'GET', headers: { ...(jeton && { Authorization: 'Bearer ' + jeton }), 'Content-Type': 'application/json' }, body: corps && JSON.stringify(corps) });
+  const api = corps => fetch('/api/compte', { method: corps ? 'POST' : 'GET', headers: { ...(jeton && { Authorization: 'Bearer ' + jeton }), 'Content-Type': 'application/json' }, body: corps && JSON.stringify(corps) });
   function sortir() { jeton = compte = null; ecrire('jeton', null); $('utiliser').checked = false; majPanier(); }
+  // Remplit le formulaire de commande avec les informations du compte, sans effacer ce que le client a déjà écrit.
+  function entrer(j) {
+    if (j.jeton) { jeton = j.jeton; ecrire('jeton', jeton); }
+    compte = j; for (const [a, b] of [['nom', 'nom'], ['telephone', 'telephone']]) if (!$(a).value) $(a).value = j[b];
+    for (const [a, b] of [['m-nom', 'nom'], ['m-tel', 'telephone'], ['m-adresse', 'adresse']]) if (document.activeElement !== $(a)) $(a).value = j[b];
+    majPanier();
+  }
   async function chargerCompte() {
     if (!jeton) return;
-    try { const r = await fid(); if (r.status === 401) return sortir(); if (r.ok) { compte = await r.json(); majPanier(); } } catch {}
+    try { const r = await api(); if (r.status === 401) return sortir(); if (r.ok) entrer(await r.json()); } catch {}
   }
   const fAction = () => document.querySelector('input[name="f-action"]:checked').value;
-  function majF() { const i = fAction() === 'inscription'; $('f-bloc-nom').hidden = !i; $('f-code-l').textContent = i ? 'Choisissez un code à 4 chiffres' : 'Votre code à 4 chiffres'; $('f-ok').textContent = i ? 'Créer mon compte' : 'Me connecter'; $('f-erreur').hidden = true; }
-  const ouvrirCompte = () => { if (!$('f-tel').value) $('f-tel').value = $('telephone').value; if (!$('f-nom').value) $('f-nom').value = $('nom').value; majF(); chargerCompte(); $('fidelite').showModal(); };
+  function majF() { const i = fAction() === 'inscription'; $('f-plus').hidden = !i; $('f-mdp-l').textContent = i ? 'Mot de passe (8 caractères minimum)' : 'Mot de passe'; $('f-motdepasse').autocomplete = i ? 'new-password' : 'current-password'; $('f-ok').textContent = i ? 'Créer mon compte' : 'Me connecter'; $('f-erreur').hidden = true; }
+  const ouvrirCompte = () => { $('f-info').hidden = true; if (!$('f-tel').value) $('f-tel').value = $('telephone').value; if (!$('f-nom').value) $('f-nom').value = $('nom').value; majF(); chargerCompte(); if (!$('fidelite').open) $('fidelite').showModal(); };
+  const erreurCompte = m => { $('f-erreur').textContent = m; $('f-erreur').hidden = false; };
   $('mes-points').onclick = $('o-points').onclick = $('bp-compte').onclick = ouvrirCompte;
+  $('f-google').hidden = !SITE.google; if (!SITE.google) document.querySelector('#f-form legend').textContent = 'Votre compte';
   document.querySelectorAll('input[name="f-action"]').forEach(x => x.onchange = majF);
   $('utiliser').onchange = majPanier;
   $('f-form').onsubmit = async e => {
     e.preventDefault(); $('f-erreur').hidden = true; $('f-ok').disabled = true;
     try {
-      const r = await fid({ action: fAction(), nom: $('f-nom').value, telephone: $('f-tel').value, code: $('f-code').value }), j = await r.json();
+      const i = fAction() === 'inscription', r = await api({ action: fAction(), email: $('f-email').value, motDePasse: $('f-motdepasse').value, ...(i && { nom: $('f-nom').value, telephone: $('f-tel').value, adresse: $('f-adresse').value }) }), j = await r.json();
       if (!r.ok) throw new Error(j.erreur);
-      jeton = j.jeton; ecrire('jeton', jeton); compte = j; $('f-code').value = '';
-      if (!$('nom').value) $('nom').value = j.nom; if (!$('telephone').value) $('telephone').value = j.telephone;
-      majPanier();
-    } catch (x) { $('f-erreur').textContent = x instanceof TypeError ? 'Connexion impossible. Réessayez.' : x.message; $('f-erreur').hidden = false; }
+      $('f-motdepasse').value = ''; entrer(j); chargerCompte();
+    } catch (x) { erreurCompte(x instanceof TypeError ? 'Connexion impossible. Réessayez.' : x.message); }
     finally { $('f-ok').disabled = false; }
   };
-  $('f-sortir').onclick = async () => { try { await fid({ action: 'deconnexion' }); } catch {} sortir(); };
-  $('f-supprimer').onclick = async () => { if (!confirm('Supprimer votre compte et vos points ? C’est définitif.')) return; try { const r = await fid({ action: 'suppression' }); if (r.ok || r.status === 401) sortir(); } catch {} };
+  const modifier = async (corps, ok) => {
+    let m = ok, bon = false; try { const r = await api(corps), j = await r.json(); if (r.ok) { bon = true; entrer({ ...compte, ...j }); } else if (r.status === 401) return sortir(); else m = j.erreur; } catch { m = 'Connexion impossible. Réessayez.'; }
+    $('f-info').textContent = m; $('f-info').className = bon ? 'f-bon' : 'erreur'; $('f-info').hidden = false; $('f-info').scrollIntoView({ block: 'nearest' }); return bon;
+  };
+  $('f-profil').onsubmit = e => { e.preventDefault(); modifier({ action: 'profil', nom: $('m-nom').value, telephone: $('m-tel').value, adresse: $('m-adresse').value }, 'Informations enregistrées.'); };
+  $('f-mdp').onsubmit = async e => { e.preventDefault(); if (await modifier({ action: 'motdepasse', actuel: $('m-actuel').value, motDePasse: $('m-nouveau').value }, 'Mot de passe changé.')) $('m-actuel').value = $('m-nouveau').value = ''; };
+  $('f-sortir').onclick = async () => { try { await api({ action: 'deconnexion' }); } catch {} sortir(); };
+  $('f-supprimer').onclick = async () => { if (!confirm('Supprimer votre compte et vos points ? C’est définitif.')) return; try { const r = await api({ action: 'suppression' }); if (r.ok || r.status === 401) sortir(); } catch {} };
+  async function retourGoogle(etat) {
+    history.replaceState(null, '', '/'); let m = 'La connexion avec Google n’a pas abouti. Réessayez.';
+    if (etat === '1') try { const r = await api({ action: 'google' }), j = await r.json(); if (r.ok) { entrer(j); m = ''; } else m = j.erreur; } catch {}
+    ouvrirCompte(); if (m) erreurCompte(m);
+  }
 
   /* ---------- Informations ---------- */
   const vide = SITE.demo ? 'À compléter' : '';
@@ -315,6 +337,7 @@
   majPanier(); chargerCompte();
   if (!SITE.demo) {
     const q = new URLSearchParams(location.search);
+    if (q.get('google')) retourGoogle(q.get('google'));
     if (q.get('commande')) suivre(q.get('commande'));
     if (q.get('annule')) { history.replaceState(null, '', '/'); if (nombre()) { ouvrirPanier(); refuser('Paiement annulé. Votre panier est conservé.'); } }
   }

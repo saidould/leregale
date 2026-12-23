@@ -171,10 +171,10 @@ test('2e pizza offerte : la moins chère de chaque paire', async () => {
   await agir({ action: 'offres', ...of });
 });
 test('fidélité : compte, points gagnés à la remise, utilisés, puis rendus', async () => {
-  const f = (b, j) => post('/api/fidelite', b, j ? { Authorization: 'Bearer ' + j } : {}), solde = async j => (await (await fetch(base + '/api/fidelite', { headers: { Authorization: 'Bearer ' + j } })).json()).points;
-  const moi = { action: 'inscription', nom: 'Sam', telephone: '06 11 22 33 44', code: '7391' };
-  for (const x of [{ code: '1234' }, { code: '3344' }, { code: 7391.5 }, { telephone: '12' }, { nom: '' }]) assert.equal((await f({ ...moi, ...x })).status, 400);
-  const { jeton } = await (await f(moi)).json(); assert.equal((await f(moi)).status, 400); assert.equal((await fetch(base + '/api/fidelite')).status, 401);
+  const f = (b, j) => post('/api/compte', b, j ? { Authorization: 'Bearer ' + j } : {}), solde = async j => (await (await fetch(base + '/api/compte', { headers: { Authorization: 'Bearer ' + j } })).json()).points;
+  const moi = { action: 'inscription', email: 'Sam@Exemple.fr', motDePasse: 'tacos-et-frites', telephone: '06 11 22 33 44' };
+  for (const x of [{ motDePasse: 'court' }, { motDePasse: '12345678' }, { motDePasse: 'sam@exemple.fr' }, { motDePasse: 12345678 }, { email: 'sam' }, { telephone: '12' }]) assert.equal((await f({ ...moi, ...x })).status, 400);
+  const { jeton } = await (await f(moi)).json(); assert.equal((await f(moi)).status, 400); assert.equal((await fetch(base + '/api/compte')).status, 401);
   const etat = (id, statut) => post('/api/cuisine', { id, statut }, auth);
   const c = await (await post('/api/commandes', cmd({ jeton }))).json(); assert.equal(await solde(jeton), 0);
   await etat(c.id, 'terminee'); await etat(c.id, 'terminee'); assert.equal(await solde(jeton), 26);
@@ -189,11 +189,48 @@ test('fidélité : compte, points gagnés à la remise, utilisés, puis rendus',
   session = { payment_status: 'unpaid', status: 'open' }; await S.paiementsAbandonnes(-1); assert.equal(await solde(jeton), 50);
   session.status = 'expired'; await S.paiementsAbandonnes(-1); await S.paiementsAbandonnes(-1); assert.equal(await solde(jeton), 250); assert.ok(p.id);
   const s = await (await post('/api/cuisine/commande', cmd({ telephone: moi.telephone, utiliserPoints: true }), auth)).json(); assert.equal(s.total, 1680); assert.equal(await solde(jeton), 50);
-  const { code } = await (await agir({ action: 'client', type: 'code', id })).json();
+  const { code } = await (await agir({ action: 'client', type: 'motdepasse', id })).json();
   assert.equal(await solde(jeton), undefined); assert.equal((await f({ ...moi, action: 'connexion' })).status, 400);
-  assert.equal((await f({ ...moi, action: 'connexion', code })).status, 200);
-  for (let i = 0; i < 5; i++) await f({ ...moi, action: 'connexion', code: '0000' });
-  assert.match((await (await f({ ...moi, action: 'connexion', code })).json()).erreur, /Trop d’essais/);
+  assert.equal((await f({ ...moi, action: 'connexion', motDePasse: code })).status, 200);
+  for (let i = 0; i < 10; i++) await f({ ...moi, action: 'connexion', motDePasse: 'faux-faux' });
+  assert.match((await (await f({ ...moi, action: 'connexion', motDePasse: code })).json()).erreur, /Trop d’essais/);
   assert.equal((await fetch(base + '/api/gestion/offres')).status, 401);
   assert.doesNotMatch(JSON.stringify(await lireG('/api/gestion/offres')), /hash|jetons|"sel"/);
+});
+
+test('compte : informations facultatives, profil, mot de passe, suppression', async () => {
+  const f = (b, j) => post('/api/compte', b, j ? { Authorization: 'Bearer ' + j } : {}), lire = async j => (await fetch(base + '/api/compte', { headers: { Authorization: 'Bearer ' + j } }));
+  const a = await (await f({ action: 'inscription', email: 'min@exemple.fr', motDePasse: 'pizza-du-soir' })).json(); assert.deepEqual([a.nom, a.telephone, a.adresse], ['', '', '']);
+  const b = await (await f({ action: 'connexion', email: 'MIN@exemple.fr ', motDePasse: 'pizza-du-soir' })).json();
+  assert.equal((await f({ action: 'profil', nom: 'Min', telephone: '0611223344' }, a.jeton)).status, 400, 'numéro déjà pris');
+  assert.equal((await (await f({ action: 'profil', nom: 'Min', telephone: '', adresse: '1 rue X' }, a.jeton)).json()).adresse, '1 rue X');
+  await post('/api/commandes', cmd({ jeton: a.jeton })); assert.equal((await (await lire(a.jeton)).json()).commandes.length, 1);
+  assert.equal((await f({ action: 'motdepasse', actuel: 'faux', motDePasse: 'nouveau-secret' }, a.jeton)).status, 400);
+  assert.equal((await f({ action: 'motdepasse', actuel: 'pizza-du-soir', motDePasse: 'nouveau-secret' }, a.jeton)).status, 200);
+  assert.equal((await lire(b.jeton)).status, 401, 'autres appareils déconnectés'); assert.equal((await lire(a.jeton)).status, 200);
+  await f({ action: 'suppression' }, a.jeton); assert.equal((await lire(a.jeton)).status, 401);
+  assert.equal((await f({ action: 'connexion', email: 'min@exemple.fr', motDePasse: 'nouveau-secret' })).status, 400);
+});
+test('connexion Google : état vérifié, identité contrôlée, compte existant repris sans risque', async () => {
+  assert.equal((await fetch(base + '/api/google')).status, 404);
+  const cp = require('child_process'), dg = fs.mkdtempSync(path.join(os.tmpdir(), 'resto-g-')); let id = {};
+  const g = http.createServer((q, r) => { q.resume(); r.setHeader('Content-Type', 'application/json'); r.end(JSON.stringify({ id_token: 'x.' + Buffer.from(JSON.stringify(id)).toString('base64url') + '.x' })); });
+  await new Promise(k => g.listen(0, k));
+  const p = cp.spawn(process.execPath, ['-e', "const S=require('./server.js');S.serveur.listen(0,()=>console.log(S.serveur.address().port))"], { cwd: path.join(__dirname, '..'), env: { ...E, DATA_DIR: dg, GOOGLE_CLIENT_ID: 'moi', GOOGLE_CLIENT_SECRET: 's', GOOGLE_TOKEN_URL: 'http://localhost:' + g.address().port } });
+  try {
+    const b2 = 'http://localhost:' + await new Promise(k => p.stdout.once('data', d => k(String(d).trim())));
+    const api = (b, h = {}) => fetch(b2 + '/api/compte', { method: 'POST', headers: { 'Content-Type': 'application/json', ...h }, body: JSON.stringify(b) });
+    const pirate = await (await api({ action: 'inscription', email: 'vrai@exemple.fr', motDePasse: 'mot-du-pirate' })).json();
+    const tour = async (x, etat) => {
+      id = { aud: 'moi', iss: 'https://accounts.google.com', exp: Date.now() / 1000 + 60, sub: '42', email: 'vrai@exemple.fr', email_verified: true, name: 'Vrai', ...x };
+      const d = await fetch(b2 + '/api/google', { redirect: 'manual' }), s = new URL(d.headers.get('location')).searchParams.get('state'), ck = d.headers.getSetCookie()[0].split(';')[0];
+      return fetch(`${b2}/api/google/retour?code=c&state=${etat || s}`, { redirect: 'manual', headers: { Cookie: ck } });
+    };
+    for (const [x, e] of [[{ aud: 'autre' }], [{ exp: 1 }], [{ email_verified: false }], [{ iss: 'https://pirate.fr' }], [{}, 'faux-etat']]) assert.equal((await tour(x, e)).headers.get('location'), '/?google=erreur');
+    const ok = await tour({}); assert.equal(ok.headers.get('location'), '/?google=1');
+    const ck = ok.headers.getSetCookie().find(c => c.startsWith('google_session')).split(';')[0], moi = await (await api({ action: 'google' }, { Cookie: ck })).json();
+    assert.equal(moi.email, 'vrai@exemple.fr'); assert.equal(moi.motDePasse, false); assert.equal((await api({ action: 'google' })).status, 401);
+    assert.equal((await fetch(b2 + '/api/compte', { headers: { Authorization: 'Bearer ' + pirate.jeton } })).status, 401);
+    assert.equal((await api({ action: 'connexion', email: 'vrai@exemple.fr', motDePasse: 'mot-du-pirate' })).status, 400);
+  } finally { p.kill(); g.closeAllConnections(); g.close(); fs.rmSync(dg, { recursive: true, force: true }); }
 });

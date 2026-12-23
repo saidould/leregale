@@ -15,7 +15,7 @@
 <header>
   <a class="logo" href="#accueil" data-nom>LE REGALE</a>
   <div class="menu"><a href="#la-carte">La carte</a><a href="#commander">Comment commander</a><a href="#acces">Nous trouver</a></div>
-  <button id="mes-points" class="lien" type="button" hidden>Mes points</button>
+  <button id="mes-points" class="lien" type="button" hidden>Se connecter</button>
   <button id="ouvrir-panier" class="btn jaune" type="button">Panier <b id="nb">0</b></button>
 </header>
 
@@ -106,31 +106,47 @@
     <label class="champ">Nom<input id="nom" autocomplete="name" maxlength="60"></label>
     <label class="champ">Téléphone<input id="telephone" type="tel" autocomplete="tel" maxlength="20"></label>
     <label class="champ">Remarque (facultatif)<textarea id="note" rows="2" maxlength="200" placeholder="Sans oignon, bien cuit..."></textarea></label>
-    <fieldset id="bloc-points" hidden><legend>Fidélité</legend><p id="bp-texte"></p>
+    <fieldset id="bloc-points" hidden><legend>Mon compte (facultatif)</legend><p id="bp-texte"></p>
       <div class="choix" id="bp-choix"><label><input type="checkbox" id="utiliser"><span id="bp-label"></span></label></div>
-      <button type="button" class="btn contour2" id="bp-compte">Créer mon compte ou me connecter</button></fieldset>
+      <button type="button" class="btn contour2" id="bp-compte">Me connecter ou créer un compte</button></fieldset>
     <fieldset><legend>Paiement</legend><div class="choix">
       <label id="opt-ligne"><input type="radio" name="paiement" id="p-ligne" value="ligne"><span>Carte en ligne</span></label>
       <label><input type="radio" name="paiement" id="p-comptoir" value="comptoir" checked><span>Au comptoir</span></label></div></fieldset>
     <p id="erreur" class="erreur" role="alert" hidden></p>
     <button class="btn rouge large" id="valider"></button>
-    <p class="petit">Votre nom et votre téléphone servent à préparer cette commande et, si vous avez un compte, à gérer vos points.</p>
+    <p class="petit">Votre nom et votre téléphone servent à préparer cette commande et, si vous avez un compte, à le gérer.</p>
   </form>
 </dialog>
 
 <dialog id="fidelite" aria-labelledby="f-titre">
-  <div class="tete"><h2 id="f-titre">Mes points</h2><button type="button" class="fermer" data-fermer aria-label="Fermer">×</button></div>
-  <p id="f-regle"></p>
-  <div id="f-compte" hidden><p class="f-points"><b id="f-points"></b> points</p><progress id="f-barre"></progress><p id="f-reste"></p>
-    <p class="petit">Les points s’ajoutent quand votre commande vous est remise.</p><p><button type="button" class="lien" id="f-sortir">Me déconnecter</button> <button type="button" class="lien" id="f-supprimer">Supprimer mon compte</button></p></div>
-  <form id="f-form" novalidate><fieldset><legend>Votre compte</legend><div class="choix">
-      <label><input type="radio" name="f-action" value="inscription" checked><span>Créer un compte</span></label>
-      <label><input type="radio" name="f-action" value="connexion"><span>J’ai déjà un compte</span></label></div></fieldset>
-    <label class="champ" id="f-bloc-nom">Nom<input id="f-nom" autocomplete="name" maxlength="60"></label>
-    <label class="champ">Téléphone<input id="f-tel" type="tel" autocomplete="tel" maxlength="20"></label>
-    <label class="champ"><span id="f-code-l"></span><input id="f-code" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+  <div class="tete"><h2 id="f-titre">Mon compte</h2><button type="button" class="fermer" data-fermer aria-label="Fermer">×</button></div>
+  <div id="f-compte" hidden>
+    <p id="f-mail"></p>
+    <div id="f-fid"><p class="f-points"><b id="f-points"></b> points</p><progress id="f-barre" aria-label="Points"></progress><p id="f-reste"></p><p class="petit">Les points s’ajoutent quand votre commande vous est remise.</p></div>
+    <details><summary>Mes informations</summary><form id="f-profil" novalidate>
+      <label class="champ">Nom (facultatif)<input id="m-nom" autocomplete="name" maxlength="60"></label>
+      <label class="champ">Téléphone (facultatif)<input id="m-tel" type="tel" autocomplete="tel" maxlength="20"></label>
+      <label class="champ">Adresse (facultatif)<input id="m-adresse" autocomplete="street-address" maxlength="200"></label>
+      <button class="btn noir">Enregistrer</button></form></details>
+    <details><summary>Mes commandes</summary><div id="f-commandes"></div></details>
+    <details><summary>Mot de passe</summary><form id="f-mdp" novalidate>
+      <label class="champ" id="m-actuel-b">Mot de passe actuel<input id="m-actuel" type="password" autocomplete="current-password" maxlength="200"></label>
+      <label class="champ">Nouveau mot de passe<input id="m-nouveau" type="password" autocomplete="new-password" maxlength="200"></label>
+      <button class="btn noir">Changer</button></form></details>
+    <p id="f-info" role="status" hidden></p>
+    <p><button type="button" class="lien" id="f-sortir">Me déconnecter</button> <button type="button" class="lien" id="f-supprimer">Supprimer mon compte</button></p></div>
+  <form id="f-form" novalidate><p id="f-regle"></p>
+    <a class="btn contour2 large" id="f-google" href="/api/google" hidden><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9c-.6 3-2.3 5.5-4.8 7.2l7.7 6C44.400 38 47 32 47 24.600z"/><path fill="#FBBC05" d="M10.500 28.600a14.500 14.500 0 0 1 0-9.200l-8-6.200a24 24 0 0 0 0 21.600l8-6.200z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-8 6.200C6.500 42.600 14.600 48 24 48z"/></svg>Continuer avec Google</a>
+    <fieldset><legend>Avec mon e-mail</legend><div class="choix">
+      <label><input type="radio" name="f-action" value="connexion" checked><span>J’ai déjà un compte</span></label>
+      <label><input type="radio" name="f-action" value="inscription"><span>Créer un compte</span></label></div></fieldset>
+    <label class="champ">E-mail<input id="f-email" type="email" autocomplete="email" maxlength="150"></label>
+    <label class="champ"><span id="f-mdp-l"></span><input id="f-motdepasse" type="password" maxlength="200"></label>
+    <div id="f-plus"><label class="champ">Nom (facultatif)<input id="f-nom" autocomplete="name" maxlength="60"></label>
+    <label class="champ">Téléphone (facultatif)<input id="f-tel" type="tel" autocomplete="tel" maxlength="20"></label>
+    <label class="champ">Adresse (facultatif)<input id="f-adresse" autocomplete="street-address" maxlength="200"></label></div>
     <p id="f-erreur" class="erreur" role="alert" hidden></p><button class="btn rouge large" id="f-ok"></button>
-    <p class="petit">Votre nom, votre téléphone et vos points servent au programme de fidélité. Code oublié ? Demandez-en un nouveau au comptoir.</p></form>
+    <p class="petit">Le compte est facultatif : vous pouvez commander sans. Vos informations servent à gérer votre compte, vos commandes et vos points. Mot de passe oublié ? Demandez-en un nouveau au restaurant.</p></form>
 </dialog>
 
 <dialog id="suivi" aria-labelledby="s-titre">
@@ -142,7 +158,7 @@
   <div class="tete"><h2 id="l-titre">Mentions légales</h2><button type="button" class="fermer" data-fermer aria-label="Fermer">×</button></div>
   <dl id="l-liste"></dl>
   <h3>Commandes</h3><p>Prix en euros, taxes comprises. La commande est ferme dès sa validation. S’agissant de repas préparés à la demande et périssables, le droit de rétractation ne s’applique pas (article L221-28 du Code de la consommation).</p>
-  <h3>Vos données</h3><p>Nom, téléphone et contenu de la commande servent à la préparer. Le nom et le téléphone sont effacés après 90 jours. Le paiement par carte est traité par Stripe : le restaurant ne voit jamais votre numéro de carte. Votre panier et vos coordonnées sont aussi gardés dans votre navigateur pour la prochaine commande. Le compte de fidélité (nom, téléphone, points) est facultatif. Vous pouvez le supprimer à tout moment depuis « Mes points », et il est effacé après 2 ans sans visite. Pour consulter ou supprimer vos données, contactez le restaurant.</p>
+  <h3>Vos données</h3><p>Nom, téléphone et contenu de la commande servent à la préparer. Le nom et le téléphone sont effacés après 90 jours. Le paiement par carte est traité par Stripe : le restaurant ne voit jamais votre numéro de carte. Votre panier et vos coordonnées sont aussi gardés dans votre navigateur pour la prochaine commande. Le compte est facultatif. Il contient votre e-mail, vos points et, si vous les donnez, votre nom, votre téléphone et votre adresse. Votre mot de passe est chiffré : le restaurant ne peut pas le lire. Avec « Continuer avec Google », Google nous transmet seulement votre nom et votre e-mail. Vous pouvez supprimer votre compte à tout moment depuis « Mon compte », et il est effacé après 2 ans sans visite. Pour consulter ou supprimer vos données, contactez le restaurant.</p>
   <h3>Offres et fidélité</h3><p id="l-offres"></p>
 </dialog>
 

@@ -1,7 +1,7 @@
 'use strict';
 // Serveur du site : fichiers, commandes, paiement Stripe, écran cuisine. Aucune dépendance.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
-const MENU = require('./public/menu.js'), G = require('./gestion.js'), F = require('./fidelite.js');
+const MENU = require('./public/menu.js'), G = require('./gestion.js'), F = require('./comptes.js');
 try { process.loadEnvFile(path.join(__dirname, '.env')); } catch {}
 
 const E = process.env;
@@ -80,7 +80,7 @@ function creerCommande(b, now = maintenant(), equipe = false) {
   if (!equipe && !dansHoraires(config.horaires, quand)) throw new Refus(heure ? 'Le restaurant est fermé à cette heure.' : 'Le restaurant est fermé. Choisissez une heure de retrait.', 409);
   if (!Array.isArray(b.lignes) || !b.lignes.length || b.lignes.length > 40) throw new Refus('Votre panier est vide ou trop grand.');
   let lignes; try { lignes = b.lignes.map(MENU.calculer); } catch (e) { throw new Refus(e.message); }
-  const offres = offresEnCours(), client = offres.fidelite ? (equipe ? F.parTel(db, telephone) : F.parJeton(db, b.jeton)) : undefined;
+  const offres = offresEnCours(), client = equipe ? F.parTel(db, telephone) : F.parJeton(db, b.jeton);
   if (b.utiliserPoints === true && !client) throw new Refus('Reconnectez-vous à votre compte pour utiliser vos points.', 409);
   const { brut, remises, total, pointsUtilises } = MENU.totaux(lignes, { ...offres, points: b.utiliserPoints === true ? client.points : 0 });
   if (b.paiement === 'ligne' && total < 50) throw new Refus('Pour ce montant, choisissez le paiement au comptoir.');
@@ -154,6 +154,20 @@ async function paiementsAbandonnes(age = 35 * 6e4) {
 }
 setInterval(() => { if (E.STRIPE_SECRET_KEY) paiementsAbandonnes(); }, 3e5).unref();
 
+/* ---------- Connexion avec Google (facultative) ---------- */
+const GOOGLE = !!(E.GOOGLE_CLIENT_ID && E.GOOGLE_CLIENT_SECRET);
+const cookie = (req, nom) => { const x = String(req.headers.cookie || '').split(/;\s*/).find(c => c.startsWith(nom + '=')); return x ? x.slice(nom.length + 1) : ''; };
+const poserCookie = (nom, v, duree) => `${nom}=${v}; Path=/api; HttpOnly; SameSite=Lax; Max-Age=${duree}${SITE.startsWith('https') ? '; Secure' : ''}`;
+// Le jeton d'identité vient directement de Google en HTTPS : son contenu est sûr, on vérifie qu'il est bien destiné à ce site.
+async function identiteGoogle(code) {
+  const r = await fetch(E.GOOGLE_TOKEN_URL || 'https://oauth2.googleapis.com/token', { method: 'POST', signal: AbortSignal.timeout(10000),
+    body: new URLSearchParams({ code, client_id: E.GOOGLE_CLIENT_ID, client_secret: E.GOOGLE_CLIENT_SECRET, redirect_uri: SITE + '/api/google/retour', grant_type: 'authorization_code' }) });
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+  const g = JSON.parse(Buffer.from(String(j.id_token).split('.')[1], 'base64url'));
+  if (g.aud !== E.GOOGLE_CLIENT_ID || !['https://accounts.google.com', 'accounts.google.com'].includes(g.iss) || g.exp * 1000 < Date.now()) throw new Error('identité refusée');
+  return g;
+}
+
 /* ---------- HTTP ---------- */
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const compteur = new Map(); setInterval(() => compteur.clear(), 6e5).unref();
@@ -200,7 +214,7 @@ async function traiter(req, res) {
 
   if (chemin === '/mode.js' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': TYPES['.js'], 'Cache-Control': 'no-store' });
-    return res.end('window.SITE=' + JSON.stringify({ ...config, demo: false, test: !!E.MODE_TEST, ouvert: db.ouvert, modifs: db.modifs, offres: offresEnCours(), carte: !!E.STRIPE_SECRET_KEY }).replace(/</g, '\\u003c'));
+    return res.end('window.SITE=' + JSON.stringify({ ...config, demo: false, test: !!E.MODE_TEST, ouvert: db.ouvert, modifs: db.modifs, offres: offresEnCours(), google: GOOGLE, carte: !!E.STRIPE_SECRET_KEY }).replace(/</g, '\\u003c'));
   }
   if (chemin === '/api/commandes' && req.method === 'POST') {
     limiter(req, 'commande', 10);
@@ -209,22 +223,46 @@ async function traiter(req, res) {
     try { return json({ id: c.id, paiement: await ouvrirPaiement(c) }, 201); }
     catch (e) { console.error(e.message); c.statut = 'echec'; F.rendre(db, c); sauver(); throw new Refus('Le paiement en ligne ne répond pas. Réessayez ou payez au comptoir.', 502); }
   }
-  if (chemin === '/api/fidelite') {
-    if (!db.offres.fidelite.actif) throw new Refus('Le programme de fidélité est fermé.', 404);
+  if (chemin === '/api/compte') {
     const jeton = String(req.headers.authorization || '').replace(/^Bearer /, ''), moi = F.parJeton(db, jeton);
-    if (req.method === 'GET') { if (!moi) throw new Refus('Reconnectez-vous.', 401); return json(F.vue(moi)); }
+    if (req.method === 'GET') {
+      if (!moi) throw new Refus('Reconnectez-vous.', 401);
+      return json({ ...F.vue(moi), commandes: db.commandes.filter(c => c.clientId === moi.id && c.numero).slice(-10).reverse().map(c => ({ numero: c.numero, le: c.payeeLe || c.creee, total: c.total, statut: c.statut, plats: c.lignes.map(l => `${l.qte} × ${l.nom}`) })) });
+    }
     if (req.method !== 'POST') throw new Refus('Méthode non autorisée.', 405);
-    limiter(req, 'fidelite', 20);
+    limiter(req, 'compte', 30);
     const b = await lireJson(req);
     try {
-      if (b.action === 'inscription') { const r = F.inscrire(db, b); sauver(); return json(r, 201); }
+      if (b.action === 'inscription') { const x = F.inscrire(db, b); sauver(); return json(x, 201); }
       if (b.action === 'connexion') try { return json(F.connecter(db, b)); } finally { sauver(); }
+      if (b.action === 'google') { // échange le cookie posé au retour de Google contre la session du site
+        const j = cookie(req, 'google_session'), x = F.parJeton(db, j); if (!x) throw new Refus('La connexion avec Google a expiré. Réessayez.', 401);
+        res.setHeader('Set-Cookie', poserCookie('google_session', '', 0)); return json({ jeton: j, ...F.vue(x) });
+      }
+      if (!moi) throw new Refus('Reconnectez-vous.', 401);
+      if (b.action === 'profil') F.profil(db, moi, b);
+      else if (b.action === 'motdepasse') F.changer(moi, b, jeton);
+      else if (b.action === 'deconnexion') F.deconnecter(moi, jeton);
+      else if (b.action === 'suppression') db.clients.splice(db.clients.indexOf(moi), 1);
+      else throw new Refus('Action inconnue.');
     } catch (e) { if (e.gestion) throw new Refus(e.message); throw e; }
-    if (!moi) throw new Refus('Reconnectez-vous.', 401);
-    if (b.action === 'deconnexion') moi.jetons = moi.jetons.filter(h => h !== sha(jeton).toString('hex'));
-    else if (b.action === 'suppression') db.clients.splice(db.clients.indexOf(moi), 1);
-    else throw new Refus('Action inconnue.');
-    sauver(); return json({ ok: true });
+    sauver(); return json(F.vue(moi));
+  }
+  if (chemin === '/api/google' && req.method === 'GET') {
+    if (!GOOGLE) throw new Refus('La connexion avec Google n’est pas activée.', 404);
+    limiter(req, 'google', 30);
+    const etat = crypto.randomBytes(24).toString('base64url');
+    const q = new URLSearchParams({ client_id: E.GOOGLE_CLIENT_ID, redirect_uri: SITE + '/api/google/retour', response_type: 'code', scope: 'openid email profile', state: etat, prompt: 'select_account' });
+    res.writeHead(302, { Location: 'https://accounts.google.com/o/oauth2/v2/auth?' + q, 'Set-Cookie': poserCookie('google_etat', etat, 600), 'Cache-Control': 'no-store' }); return res.end();
+  }
+  if (chemin === '/api/google/retour' && req.method === 'GET') {
+    if (!GOOGLE) throw new Refus('La connexion avec Google n’est pas activée.', 404);
+    const cookies = [poserCookie('google_etat', '', 0)]; let ok = false;
+    try {
+      const etat = cookie(req, 'google_etat');
+      if (etat && etat === u.searchParams.get('state') && u.searchParams.get('code')) { const j = F.google(db, await identiteGoogle(u.searchParams.get('code'))); sauver(); cookies.push(poserCookie('google_session', j, 120)); ok = true; }
+    } catch (e) { console.error('Google :', e.message); }
+    res.writeHead(302, { Location: ok ? '/?google=1' : '/?google=erreur', 'Set-Cookie': cookies, 'Cache-Control': 'no-store' }); return res.end();
   }
   let m = chemin.match(/^\/api\/commandes\/([\w-]{36})$/);
   if (m && req.method === 'GET') {
@@ -244,7 +282,7 @@ async function traiter(req, res) {
   if (chemin === '/commande' && req.method === 'GET') { cuisineAutorisee(req, res); res.setHeader('Cache-Control', 'no-store'); return fichier(res, path.join(__dirname, 'commande.html')); }
   if (chemin === '/api/cuisine/client' && req.method === 'POST') {
     cuisineAutorisee(req, res);
-    const x = db.offres.fidelite.actif && F.parTel(db, (await lireJson(req)).telephone); return json(x ? { nom: x.nom, points: x.points } : {});
+    const x = db.offres.fidelite.actif && F.parTel(db, (await lireJson(req)).telephone); return json(x ? { nom: x.nom || 'Client', points: x.points } : {});
   }
   if (chemin === '/api/cuisine/commande' && req.method === 'POST') {
     cuisineAutorisee(req, res);
@@ -277,7 +315,7 @@ async function traiter(req, res) {
     try {
       if (req.method === 'GET') {
         if (chemin === '/api/gestion') return json({ nom: config.nom, test: !!E.MODE_TEST, ouvert: db.ouvert, aujourdhui: G.dateParis(Date.now()), modifs: db.modifs, stock: db.stock, recettes: db.recettes, mouvements: db.mouvements.slice(-100).reverse(), reglages: { horaires: config.horaires, delaiMinutes: config.delaiMinutes, fermetures: config.fermetures } });
-        if (chemin === '/api/gestion/offres') return json({ offres: db.offres, clients: db.clients.map(c => ({ id: c.id, nom: c.nom, telephone: c.telephone, points: c.points, vu: c.vu || c.cree })).sort((a, b) => b.vu - a.vu) });
+        if (chemin === '/api/gestion/offres') return json({ offres: db.offres, clients: db.clients.map(c => ({ id: c.id, email: c.email || '', nom: c.nom, telephone: c.telephone, adresse: c.adresse || '', google: !!c.google, points: c.points, vu: c.vu || c.cree })).sort((a, b) => b.vu - a.vu) });
         if (chemin === '/api/gestion/stats') return json(G.stats(db.commandes, du, au));
         if (chemin === '/api/gestion/commandes') { G.periode(du, au); return json(G.entre(db.commandes, du, au).reverse().map(({ session, ...c }) => c)); }
         if (chemin === '/api/gestion/sauvegarde') { res.setHeader('Content-Disposition', `attachment; filename="sauvegarde-${G.dateParis(Date.now())}.json"`); return json(db); }
@@ -291,7 +329,7 @@ async function traiter(req, res) {
         else if (b.action === 'client') {
           const x = db.clients.find(c => c.id === b.id); if (!x) throw new Refus('Client introuvable.');
           if (b.type === 'points' && Number.isInteger(b.points) && b.points >= 0 && b.points <= 1e6) x.points = b.points;
-          else if (b.type === 'code') code = F.nouveauCode(x);
+          else if (b.type === 'motdepasse') code = F.provisoire(x);
           else if (b.type === 'suppression') db.clients.splice(db.clients.indexOf(x), 1);
           else throw new Refus('Valeur invalide.');
         }

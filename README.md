@@ -27,7 +27,14 @@ Ce n'est pas un logiciel de caisse : les paiements au comptoir ne sont pas enreg
 ## Offres et fidélité
 
 Réglables dans Gestion > Offres et clients : 2e pizza offerte (dates facultatives) et points de fidélité.
-Un compte = un téléphone et un code à 4 chiffres (haché). Les points s'ajoutent quand la commande est remise et reviennent si elle est annulée ou jamais payée.
+Les comptes clients sont facultatifs : e-mail et mot de passe (haché), ou Google. Nom, téléphone et adresse facultatifs. Les points s'ajoutent quand la commande est remise et reviennent si elle est annulée ou jamais payée.
+
+### Activer « Continuer avec Google »
+
+1. Sur https://console.cloud.google.com, créer un projet, puis configurer l'écran de consentement (type Externe).
+2. Créer un identifiant « ID client OAuth », type « Application Web ».
+3. URI de redirection autorisée : `SITE_URL` suivi de `/api/google/retour` (exemple : `https://leregale.fr/api/google/retour`).
+4. Mettre `GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET` dans les variables de l'hébergeur. Sans eux, le bouton est caché.
 
 ## Prise de commande et tickets
 
