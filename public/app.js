@@ -234,7 +234,12 @@
   const jusquau = OFFRES.pizzaAu ? ` Jusqu’au ${OFFRES.pizzaAu.split('-').reverse().join('/')}.` : '';
   $('offres').hidden = !OFFRES.pizza && !FID; $('o-pizza').hidden = !OFFRES.pizza; $('o-points').hidden = !FID; $('mes-points').hidden = $('bloc-points').hidden = !!SITE.demo;
   $('o-pizza-t').textContent = 'La moins chère des deux est offerte.' + jusquau;
-  if (OFFRES.pizza) document.querySelector('.banniere p').textContent = prixPizzas + '. La 2e est offerte.';
+  if (OFFRES.pizza) {
+    const b = document.querySelector('.banniere'); b.classList.add('promo');
+    b.firstElementChild.insertAdjacentHTML('beforeend', `<p class="offre"><b>1 achetée</b><b>la 2<sup>e</sup> offerte</b></p><p class="cond">La moins chère des deux est offerte.${jusquau}</p>`);
+    document.querySelector('.p-pizzas em').insertAdjacentHTML('beforebegin', '<b class="pastille">1 achetée, la 2<sup>e</sup> offerte</b>');
+    [...$('nav').children].find(a => a.hash === '#pizzas').insertAdjacentHTML('beforeend', '<b class="pastille">2<sup>e</sup> offerte</b>');
+  }
   if (FID) { $('o-points-n').textContent = 'Cumulez des points à chaque commande'; $('o-points-t').textContent = $('f-regle').textContent = regle; }
   $('l-offres').textContent = [OFFRES.pizza && `Pour 1 pizza achetée, une 2e est offerte : pour chaque paire, la moins chère est gratuite. Offre valable à emporter et sur place.${jusquau}`, FID && `${regle} Les points sont calculés sur le montant payé, ajoutés à la remise de la commande, et rendus en cas d’annulation. Ils ne sont pas échangeables contre de l’argent.`].filter(Boolean).join(' ') || 'Aucune offre en ce moment.';
   const GAGNE = { nouvelle: 'Reçue', preparation: 'En préparation', prete: 'Prête', terminee: 'Remise', annulee: 'Annulée' };
