@@ -1,26 +1,21 @@
-# Installation automatique chez Render : New > Blueprint, puis choisir ce dépôt.
+# VERSION D'ESSAI GRATUITE chez Render : New > Blueprint, puis choisir ce dépôt.
+# Sans disque : les commandes sont effacées à chaque redémarrage.
+# Pour ouvrir aux clients, remplacer ce fichier par hebergement/render-production.yaml.
 services:
   - type: web
     name: leregale
     runtime: node
     region: frankfurt
-    plan: starter
-    numInstances: 1
+    plan: free
     buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /
-    disk:
-      name: commandes
-      mountPath: /data
-      sizeGB: 1
     envVars:
       - key: NODE_VERSION
         value: "22"
-      - key: SITE_URL
-        value: https://leregale.fr
-      - key: DATA_DIR
-        value: /data
       - key: TRUST_PROXY
         value: cf
+      - key: MODE_TEST # affiche « Site en test » et masque le site à Google
+        value: "1"
       - key: ADMIN_PASSWORD # demandé à l'installation, 10 caractères minimum
         sync: false

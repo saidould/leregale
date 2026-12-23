@@ -33,12 +33,16 @@ Redémarrer le serveur après une modification.
 ## Mettre en ligne
 
 1. Prendre un hébergeur qui fait tourner Node.js en continu **avec un disque persistant** (un VPS, Render, Railway...). Un hébergement de pages statiques ne suffit pas. Une seule instance du serveur.
-2. Brancher le nom de domaine en HTTPS, et renseigner dans l'hébergeur : `SITE_URL` (https://...), `ADMIN_PASSWORD`, `DATA_DIR` (sur le disque persistant), `TRUST_PROXY` (`cf` chez Render, `1` derrière un autre proxy). Chez Render, `render.yaml` règle tout sauf `ADMIN_PASSWORD` et les clés Stripe.
+2. Brancher le nom de domaine en HTTPS, et renseigner dans l'hébergeur : `SITE_URL` (https://...), `ADMIN_PASSWORD`, `DATA_DIR` (sur le disque persistant), `TRUST_PROXY` (`cf` chez Render, `1` derrière un autre proxy). Chez Render, `hebergement/render-production.yaml` règle tout sauf `ADMIN_PASSWORD` et les clés Stripe.
 3. Créer un compte Stripe au nom du restaurant. Mettre d'abord la clé `sk_test_...` dans `STRIPE_SECRET_KEY` et commander avec la carte de test 4242 4242 4242 4242.
 4. Dans Stripe, ajouter un webhook vers `https://VOTRE-DOMAINE/api/stripe` pour l'événement `checkout.session.completed`, et copier son secret dans `STRIPE_WEBHOOK_SECRET`. Sans lui, un client qui ferme la page juste après avoir payé n'apparaît pas en cuisine.
 5. Quand tout marche, passer aux clés `sk_live_...` et refaire un webhook en mode réel.
 
 Les remboursements se font dans Stripe. Les commandes sont dans `DATA_DIR/commandes.json` : à sauvegarder.
+
+## Passer de l'essai gratuit à la version définitive (Render)
+
+`render.yaml` installe une version d'essai gratuite, sans sauvegarde des commandes. Pour ouvrir aux clients, copier `hebergement/render-production.yaml` à la place de `render.yaml`, et supprimer la variable `MODE_TEST` dans Render.
 
 ## Tests
 

@@ -73,3 +73,9 @@ test('limite de commandes par visiteur, même derrière Cloudflare', async () =>
     assert.equal((await de('1.1.1.1')).status, 429); assert.equal((await de('2.2.2.2')).status, 400);
   } finally { E.TRUST_PROXY = '1'; }
 });
+test('mode test : annoncé au client et masqué à Google', async () => {
+  const lire = async u => (await fetch(base + u)).text();
+  assert.doesNotMatch(await lire('/'), /noindex/);
+  E.MODE_TEST = '1';
+  try { assert.match(await lire('/'), /noindex/); assert.match(await lire('/mode.js'), /"test":true/); } finally { delete E.MODE_TEST; }
+});

@@ -249,6 +249,7 @@
     .map(([t, k]) => `<dt>${t}</dt><dd>${esc(SITE.mentions?.[k] || 'À compléter')}</dd>`).join('');
   $('ouvrir-mentions').onclick = () => $('mentions').showModal();
   if (SITE.demo) { $('etat').textContent = 'Version de démonstration : aucune commande n’est envoyée.'; $('etat').hidden = false; }
+  else if (SITE.test) { $('etat').textContent = 'Site en test : les commandes ne sont pas préparées.'; $('etat').hidden = false; }
   else if (!SITE.ouvert) { $('etat').textContent = 'Les commandes en ligne sont momentanément fermées.'; $('etat').hidden = false; }
   if (SITE.carte || SITE.demo) $('p-ligne').checked = true; else $('opt-ligne').hidden = true;
 

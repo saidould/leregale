@@ -6,7 +6,7 @@ try { process.loadEnvFile(path.join(__dirname, '.env')); } catch {}
 
 const E = process.env;
 const PORT = +E.PORT || 3000;
-const SITE = (E.SITE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+const SITE = (E.SITE_URL || E.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
 const DATA = path.resolve(__dirname, E.DATA_DIR || 'data');
 const PUB = path.join(__dirname, 'public');
 const STRIPE = E.STRIPE_API_URL || 'https://api.stripe.com';
@@ -120,7 +120,7 @@ function pageAccueil() {
     servesCuisine: ['Burgers', 'Kebab', 'Tacos', 'Pizza'], address: { '@type': 'PostalAddress', streetAddress: rue, postalCode: cp, addressLocality: ville, addressCountry: 'FR' },
     ...(config.telephone && { telephone: config.telephone }), ...(heures.length && { openingHoursSpecification: heures }) };
   const titre = h(`${config.nom}${ville ? ' à ' + ville : ''} : burgers, tacos, pizzas à commander en ligne`);
-  const seo = `<link rel="canonical" href="${h(SITE)}/"><meta property="og:type" content="website"><meta property="og:locale" content="fr_FR"><meta property="og:title" content="${titre}"><meta property="og:url" content="${h(SITE)}/"><meta property="og:image" content="${h(SITE)}/partage.jpg"><meta name="twitter:card" content="summary_large_image">
+  const seo = `${E.MODE_TEST ? '<meta name="robots" content="noindex">' : ''}<link rel="canonical" href="${h(SITE)}/"><meta property="og:type" content="website"><meta property="og:locale" content="fr_FR"><meta property="og:title" content="${titre}"><meta property="og:url" content="${h(SITE)}/"><meta property="og:image" content="${h(SITE)}/partage.jpg"><meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">${JSON.stringify(fiche).replace(/</g, '\\u003c')}</script>`;
   return fs.readFileSync(path.join(PUB, 'index.html'), 'utf8').replace(/<title>.*?<\/title>/, () => `<title>${titre}</title>`).replace('<!--SEO-->', () => seo);
 }
@@ -168,7 +168,7 @@ async function traiter(req, res) {
 
   if (chemin === '/mode.js' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': TYPES['.js'], 'Cache-Control': 'no-store' });
-    return res.end('window.SITE=' + JSON.stringify({ ...config, demo: false, ouvert: db.ouvert, carte: !!E.STRIPE_SECRET_KEY }).replace(/</g, '\\u003c'));
+    return res.end('window.SITE=' + JSON.stringify({ ...config, demo: false, test: !!E.MODE_TEST, ouvert: db.ouvert, carte: !!E.STRIPE_SECRET_KEY }).replace(/</g, '\\u003c'));
   }
   if (chemin === '/api/commandes' && req.method === 'POST') {
     limiter(req, 'commande', 10);
