@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Prise de commande</title><link rel="icon" href="/favicon.svg">
+<style>
+@font-face{font-family:Barlow;font-weight:400;src:url(/fonts/barlow-latin-400-normal.woff2) format("woff2")}@font-face{font-family:Barlow;font-weight:700;src:url(/fonts/barlow-latin-700-normal.woff2) format("woff2")}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}body{margin:0;background:#f4f2ef;color:#17130e;font:17px/1.4 Barlow,Arial,sans-serif}button,input,select{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:3px solid #1259c3;outline-offset:2px}
+header{background:#17130e;color:#fff;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:12px 20px}h1{font-size:22px;margin:0 auto 0 0}header a{color:#ffcb05;font-weight:700;padding:8px 0}
+.zone{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:20px;padding:20px;align-items:start}
+.onglets{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.btn{min-height:48px;padding:8px 16px;border:2px solid #17130e;border-radius:8px;background:#fff;font-weight:700}.btn[aria-pressed=true]{background:#17130e;color:#fff}.btn:disabled{opacity:.45;cursor:default}.jaune{background:#ffcb05;border-color:#ffcb05}
+#plats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}#plats button{min-height:88px;padding:12px;border:1px solid #d5cec3;border-radius:10px;background:#fff;text-align:left;display:flex;flex-direction:column;justify-content:space-between}#plats button:hover{border-color:#17130e}#plats b{font-size:18px;line-height:1.2}#plats button:disabled{opacity:.5}
+#cde{background:#fff;border:1px solid #d5cec3;border-radius:12px;padding:18px;position:sticky;top:16px}h2{margin:0 0 10px;font-size:20px}.l{border-top:1px solid #e0dad1;padding:10px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}.l small{display:block;color:#5d564c;font-size:15px}.q{display:flex;gap:6px;align-items:center;grid-column:1/-1}.q button{min-height:44px;min-width:44px;padding:4px}
+.tot{display:flex;justify-content:space-between;font-size:26px;font-weight:700;border-top:2px solid #17130e;padding:12px 0}.ch{display:grid;gap:10px}.ch label{display:grid;gap:3px;font-weight:700}.ch input:not([type=checkbox]),.ch select,.court{min-height:46px;padding:8px 10px;border:2px solid #8b8274;border-radius:8px;background:#fff;width:100%}.duo{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ch .cx,.cx{display:flex;align-items:center;gap:8px;font-weight:400}.cx input{width:22px;height:22px}
+#envoi{width:100%;min-height:58px;font-size:20px;margin-top:4px}#err,#derr{color:#a80f16;font-weight:700;margin:8px 0}#ok{background:#dcf1e1;color:#0f5221;border-radius:8px;padding:12px;margin-bottom:12px;font-weight:700}
+dialog{border:0;border-radius:14px;padding:22px;width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto}dialog::backdrop{background:#000a}fieldset{border:0;padding:0;margin:0 0 16px}legend{font-weight:700;margin-bottom:6px}.puces{display:flex;flex-wrap:wrap;gap:8px}.bas{display:flex;gap:10px;justify-content:flex-end;position:sticky;bottom:-22px;background:#fff;padding:12px 0}
+@media(max-width:900px){.zone{grid-template-columns:minmax(0,1fr);padding:14px}#cde{position:static}}
+</style></head><body>
+<header><h1>Prise de commande</h1><a href="/cuisine">Écran cuisine</a><a href="/gestion">Gestion</a></header>
+<div class="zone"><section><div class="onglets" id="cat"></div><div id="plats"></div></section>
+<section id="cde"><div id="ok" role="status" hidden></div><h2>Commande en cours</h2><div id="lignes"></div><div class="tot"><span>Total</span><span id="total"></span></div>
+<div class="ch"><div class="duo"><button class="btn" type="button" data-mode="emporter">À emporter</button><button class="btn" type="button" data-mode="place">Sur place</button></div>
+<div class="duo"><label>Nom<input id="nom" maxlength="60" placeholder="Facultatif"></label><label>Téléphone<input id="tel" type="tel" maxlength="20" placeholder="Facultatif"></label></div>
+<div class="duo"><label>Pour quelle heure<input id="heure" type="time"></label><label>Papier<select id="papier"><option value="80">80 mm</option><option value="58">58 mm</option></select></label></div>
+<label>Remarque<input id="note" maxlength="200" placeholder="Sans oignon, table 4..."></label>
+<label class="cx"><input type="checkbox" id="t-client"> Imprimer le ticket client</label><label class="cx"><input type="checkbox" id="t-cuisine"> Imprimer le ticket cuisine</label></div>
+<p id="err" role="alert" hidden></p><button class="btn jaune" id="envoi" type="button">Envoyer en cuisine</button></section></div>
+<dialog id="d"></dialog>
+<script src="/mode.js"></script><script src="/menu.js"></script><script src="/ticket.js"></script>
+<script>{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,m=>'&#'+m.charCodeAt(0)+';'),euro=c=>(c/100).toLocaleString('fr-FR',{style:'currency',currency:'EUR'});
+MENU.appliquer(SITE.modifs);let cat=MENU.categories[0].id,panier=[],mode='emporter',choix,derniere;
+const liste=c=>c.articles.flatMap(a=>a.liste||[a]);
+function plats(){$('cat').innerHTML=MENU.categories.map(c=>`<button class="btn" data-cat="${c.id}" aria-pressed="${c.id===cat}">${esc(c.court||c.nom)}</button>`).join('');
+$('plats').innerHTML=liste(MENU.categories.find(c=>c.id===cat)).map(a=>`<button data-id="${a.id}" ${a.epuise?'disabled':''}><b>${esc(a.nom)}</b><span>${a.epuise?'Épuisé':(a.formats.length>1?'dès ':'')+euro(Math.min(...a.formats.map(f=>f.prix)))}</span></button>`).join('')}
+function rendre(){$('lignes').innerHTML=panier.map((l,i)=>{const c=MENU.calculer(l);return `<div class="l"><div><b>${esc(c.nom)}</b>${c.details.map(d=>`<small>${esc(d)}</small>`).join('')}</div><b>${euro(c.total)}</b><div class="q"><button class="btn" data-q="-1" data-i="${i}" aria-label="Retirer un ${esc(c.nom)}">−</button><b>${l.qte}</b><button class="btn" data-q="1" data-i="${i}" aria-label="Ajouter un ${esc(c.nom)}">+</button></div></div>`}).join('')||'<p>Touchez un plat pour commencer.</p>';
+$('total').textContent=euro(total());$('envoi').disabled=!panier.length;document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode))}
+const total=()=>panier.reduce((s,l)=>s+MENU.calculer(l).total,0);
+function ajouter(l){const m=panier.find(x=>x.qte<20&&JSON.stringify({...x,qte:1})===JSON.stringify(l));if(m)m.qte++;else panier.push(l);$('ok').hidden=true;rendre()}
+function dialogue(){const a=MENU.articles[choix.id],f=a.formats.find(x=>x.id===choix.format);
+$('d').innerHTML=`<h2>${esc(a.nom)}</h2>${a.formats.length>1?`<fieldset><legend>Taille</legend><div class="puces">${a.formats.map(x=>`<button type="button" class="btn" data-f="${x.id}" aria-pressed="${x.id===choix.format}">${esc(x.nom)} ${euro(x.prix)}</button>`).join('')}</div></fieldset>`:''}${a.options.map(g=>{const G=MENU.groupes[g],{min,max}=MENU.limites(G,f),c=choix.options[g]||[];return `<fieldset><legend>${esc(G.nom)} (${min?(max>1?`1 à ${max}`:'obligatoire'):max>1?`${max} maximum`:'facultatif'})</legend><div class="puces">${G.choix.map(x=>`<button type="button" class="btn" data-g="${g}" data-n="${esc(x.nom)}" aria-pressed="${c.includes(x.nom)}" ${x.epuise||(max>1&&!c.includes(x.nom)&&c.length>=max)?'disabled':''}>${esc(x.nom)}${x.prix?' +'+euro(x.prix):''}${x.epuise?' (épuisé)':''}</button>`).join('')}</div></fieldset>`}).join('')}<p id="derr" role="alert" hidden></p><div class="bas"><button type="button" class="btn" data-fermer>Annuler</button><button type="button" class="btn jaune" data-ok>Ajouter</button></div>`}
+$('cat').onclick=e=>{const b=e.target.closest('button');if(b){cat=b.dataset.cat;plats()}};
+$('plats').onclick=e=>{const b=e.target.closest('button');if(!b)return;const a=MENU.articles[b.dataset.id];choix={id:a.id,format:a.formats[0].id,qte:1,options:{}};if(a.formats.length===1&&!a.options.length)return ajouter(choix);dialogue();$('d').showModal();$('d').scrollTop=0};
+$('d').onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+if('fermer' in d)return $('d').close();
+if('ok' in d){try{MENU.calculer(choix)}catch(x){$('derr').textContent=x.message;$('derr').hidden=false;return}$('d').close();return ajouter(choix)}
+const y=$('d').scrollTop;if(d.f){choix.format=d.f;const f=MENU.articles[choix.id].formats.find(x=>x.id===d.f);for(const g in choix.options)choix.options[g]=choix.options[g].slice(0,MENU.limites(MENU.groupes[g],f).max)}
+else{const f=MENU.articles[choix.id].formats.find(x=>x.id===choix.format),{max}=MENU.limites(MENU.groupes[d.g],f),c=choix.options[d.g]||[];choix.options[d.g]=c.includes(d.n)?c.filter(x=>x!==d.n):max===1?[d.n]:[...c,d.n]}
+dialogue();$('d').scrollTop=y;(d.f?$('d').querySelector(`[data-f="${d.f}"]`):[...$('d').querySelectorAll('[data-g]')].find(x=>x.dataset.g===d.g&&x.dataset.n===d.n))?.focus({preventScroll:true})};
+$('lignes').onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;const l=panier[b.dataset.i];l.qte=Math.min(20,l.qte+ +b.dataset.q);if(!l.qte)panier.splice(b.dataset.i,1);rendre()};
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;rendre()});
+for(const [i,k,v] of [['t-client','ticketClient','1'],['t-cuisine','ticketCuisine','1']]){$(i).checked=TICKET.lu(k,v)==='1';$(i).onchange=()=>TICKET.garder(k,$(i).checked?'1':'0')}
+$('papier').value=TICKET.lu('papier','80');$('papier').onchange=()=>TICKET.garder('papier',$('papier').value);
+const types=()=>[$('t-client').checked&&'client',$('t-cuisine').checked&&'cuisine'].filter(Boolean);
+$('ok').onclick=e=>{if(e.target.closest('button'))TICKET.imprimer(derniere,types().length?types():['client'])};
+$('envoi').onclick=async()=>{$('err').hidden=true;$('envoi').disabled=true;try{const r=await fetch('/api/cuisine/commande',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lignes:panier,mode,nom:$('nom').value,telephone:$('tel').value,heure:$('heure').value,note:$('note').value,totalAffiche:total()})}),j=await r.json();if(!r.ok)throw new Error(j.erreur);
+derniere=j;panier=[];for(const i of ['nom','tel','heure','note'])$(i).value='';$('ok').innerHTML=`Commande n° ${j.numero} envoyée en cuisine. <button class="btn" type="button">Réimprimer</button>`;$('ok').hidden=false;rendre();if(types().length)TICKET.imprimer(j,types())}
+catch(e){$('err').textContent=e instanceof TypeError?'Connexion perdue. Vérifiez sur l’écran cuisine si la commande est arrivée avant de la renvoyer.':e.message;$('err').hidden=false;$('envoi').disabled=!panier.length}};
+plats();rendre()}
+</script></body></html>

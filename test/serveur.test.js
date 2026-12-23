@@ -106,13 +106,37 @@ test('gestion : prix et ruptures appliqués aux commandes', async () => {
   }
   for (const b of [{ cle: '__proto__', rupture: true }, { cle: 'tacos/double', prix: -1 }, { cle: 'tacos/double', prix: 1.5 }, { cle: 'tacos', prix: 5 }, { cle: 'tacos/double', rupture: true }]) assert.equal((await agir({ action: 'carte', ...b })).status, 400);
 });
-test('gestion : stock', async () => {
-  const s = async () => (await lireG('/api/gestion')).stock;
-  await agir({ action: 'stock', type: 'ajout', nom: 'Pain maison', unite: 'pièces', qte: 10, seuil: 5 });
-  assert.equal((await agir({ action: 'stock', type: 'ajout', nom: 'pain maison', qte: 1, seuil: 0 })).status, 400);
-  const id = (await s())[0].id; await agir({ action: 'stock', type: 'mouvement', id, delta: -12 }); assert.equal((await s())[0].qte, 0);
-  assert.equal((await agir({ action: 'stock', type: 'valeurs', id, qte: 'x', seuil: 1 })).status, 400);
-  await agir({ action: 'stock', type: 'suppression', id }); assert.equal((await s()).length, 0);
+test('gestion : stock, livraison, perte et historique', async () => {
+  const s = async () => lireG('/api/gestion'), st = b => agir({ action: 'stock', ...b });
+  await st({ type: 'ajout', nom: 'Pain test', unite: 'pièces', qte: 10, seuil: 5 });
+  assert.equal((await st({ type: 'ajout', nom: 'pain test', qte: 1, seuil: 0 })).status, 400);
+  const id = (await s()).stock[0].id;
+  await st({ type: 'mouvement', id, motif: 'livraison', qte: 5 }); assert.equal((await s()).stock[0].qte, 15);
+  await st({ type: 'mouvement', id, motif: 'perte', qte: 99 });
+  const d = await s(); assert.equal(d.stock[0].qte, 0); assert.deepEqual([d.mouvements[0].motif, d.mouvements[0].delta], ['Perte ou casse', -15]);
+  for (const b of [{ type: 'valeurs', id, qte: 'x', seuil: 1 }, { type: 'mouvement', id, motif: '__proto__', qte: 1 }, { type: 'mouvement', id, motif: 'livraison', qte: 0 }, { type: 'recette', id, cle: 'inconnu', qte: 1 }]) assert.equal((await st(b)).status, 400);
+  await st({ type: 'suppression', id }); assert.equal((await s()).stock.length, 0);
+});
+test('stock : une commande le diminue, une annulation le remet', async () => {
+  const lireStock = async () => Object.fromEntries((await lireG('/api/gestion')).stock.map(x => [x.nom, x]));
+  await agir({ action: 'stock', type: 'depart' }); let s = await lireStock();
+  for (const [n, q] of [['Tortillas', 10], ['Coca-Cola', 1], ['Frites', 10]]) await agir({ action: 'stock', type: 'valeurs', id: s[n].id, qte: q, seuil: 0 });
+  const ligne = { id: 'tacos', format: 'double', qte: 2, options: { viandes: ['Kebab', 'Escalope'], boisson: ['Coca-Cola'] } };
+  const c = await (await post('/api/cuisine/commande', { mode: 'place', lignes: [ligne] }, auth)).json();
+  assert.deepEqual([c.nom, c.origine, c.total, c.numero > 0], ['Comptoir', 'comptoir', 2400, true]);
+  const q = async () => { s = await lireStock(); return [s.Tortillas.qte, s['Coca-Cola'].qte, s.Frites.qte]; };
+  assert.deepEqual(await q(), [8, 0, 8]);
+  for (let i = 0; i < 2; i++) await post('/api/cuisine', { id: c.id, statut: 'annulee' }, auth);
+  assert.deepEqual(await q(), [10, 1, 10]);
+  await agir({ action: 'stock', type: 'recette', cle: 'tacos', id: s.Frites.id, qte: 0 }); await agir({ action: 'stock', type: 'depart' });
+  assert.equal((await lireG('/api/gestion')).recettes.tacos[s.Frites.id], undefined);
+});
+test('prise de commande : réservée à l’équipe, possible hors horaires', async () => {
+  assert.equal((await fetch(base + '/commande')).status, 401); assert.equal((await post('/api/cuisine/commande', cmd())).status, 401);
+  assert.equal((await fetch(base + '/commande', { headers: auth })).status, 200);
+  assert.equal((await post('/api/cuisine/commande', cmd({ telephone: '12' }), auth)).status, 400);
+  S.config.horaires = { lundi: [['11:00', '23:00']] };
+  try { assert.throws(() => S.creerCommande(cmd(), { jour: 1, minutes: 60 }), /fermé/); assert.equal(S.creerCommande(cmd(), { jour: 1, minutes: 60 }, true).statut, 'nouvelle'); } finally { S.config.horaires = {}; }
 });
 test('gestion : horaires et fermeture exceptionnelle', async () => {
   const j = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'], horaires = Object.fromEntries(j.map(x => [x, [['11:00', '23:00']]]));

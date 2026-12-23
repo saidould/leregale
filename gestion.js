@@ -29,7 +29,7 @@ function stats(commandes, du, au) {
     for (const l of c.lignes) { const p = plats[l.nom] ??= { qte: 0, total: 0 }; p.qte += l.qte; p.total += l.total; }
   }
   const avant = entre(commandes, plusJours(du, -n), plusJours(du, -1)).filter(c => c.statut !== 'annulee');
-  return { total: somme(ok), nb: ok.length, annulees: toutes.length - ok.length, enLigne: somme(ok.filter(c => c.paye)), place: ok.filter(c => c.mode === 'place').length,
+  return { total: somme(ok), nb: ok.length, annulees: toutes.length - ok.length, enLigne: somme(ok.filter(c => c.paye)), place: ok.filter(c => c.mode === 'place').length, comptoir: ok.filter(c => c.origine === 'comptoir').length,
     jours: Object.entries(jours).map(([date, x]) => ({ date, ...x })), heures,
     plats: Object.entries(plats).map(([nom, x]) => ({ nom, ...x })).sort((a, b) => b.qte - a.qte || b.total - a.total).slice(0, 10),
     avant: { total: somme(avant), nb: avant.length } };
@@ -65,19 +65,93 @@ function modifierCarte(MENU, modifs, b) {
   }
 }
 
-function modifierStock(stock, b, id) {
-  const nombre = (x, min) => Number.isFinite(x) && x >= min && x <= 1e6 ? Math.round(x * 100) / 100 : erreur('Quantité invalide.');
+/* ---------- Stock ---------- */
+const arrondi = x => Math.round(x * 100) / 100;
+const MOTIFS = { livraison: 'Livraison', perte: 'Perte ou casse', correction: 'Correction' };
+function noter(db, x, delta, motif) {
+  if (!delta) return;
+  db.mouvements.push({ le: new Date().toISOString(), nom: x.nom, unite: x.unite, delta: arrondi(delta), qte: x.qte, motif });
+  if (db.mouvements.length > 3000) db.mouvements.splice(0, db.mouvements.length - 3000);
+}
+// Retire du stock ce que la commande utilise. Le stock s'arrête à 0 et ne bloque jamais une commande.
+function sortirStock(db, c) {
+  if (c.sorties) return;
+  const besoins = {}; c.sorties = {};
+  for (const l of c.lignes) for (const cle of l.cles || []) for (const [id, q] of Object.entries(db.recettes[cle] || {})) besoins[id] = (besoins[id] || 0) + q * l.qte;
+  for (const x of db.stock) if (besoins[x.id]) {
+    const pris = Math.min(x.qte, arrondi(besoins[x.id])); if (!pris) continue;
+    x.qte = arrondi(x.qte - pris); c.sorties[x.id] = pris; noter(db, x, -pris, `Commande n° ${c.numero}`);
+  }
+}
+function rentrerStock(db, c) {
+  for (const x of db.stock) if (c.sorties?.[x.id]) { x.qte = arrondi(x.qte + c.sorties[x.id]); noter(db, x, c.sorties[x.id], `Annulation n° ${c.numero}`); }
+  delete c.sorties;
+}
+// Produits et quantités lus sur la carte du restaurant : un point de départ, à corriger par le patron.
+const P = 'pièces', T = 'tranches', PO = 'portions', F = 'Fromage', S = 'Steaks 45 g', PM = 'Pains maison', TO = 'Tortillas', FR = 'Frites', O = 'Œufs', D = 'Dinde fumée', E = 'Escalopes de poulet', CB = 'Cordons bleus', G = 'Galettes de pomme de terre', K = 'Viande kebab', CU = 'Chicken curry', TA = 'Chicken tandoori', PP = 'Poulets panés', BU = 'Pains burger', B = 'Steaks 180 g', FI = 'Filets de poisson panés';
+const UNITES = { [F]: T, [D]: T, [FR]: PO, [K]: PO, [CU]: PO, [TA]: PO };
+function recettesDepart(MENU) {
+  const r = {
+    'mega/simple': { [B]: 1, [F]: 2 }, 'mega/double': { [B]: 2, [F]: 4 }, 'mega/triple': { [B]: 3, [F]: 6 },
+    'cheese/simple': { [S]: 1, [F]: 1 }, 'cheese/double': { [S]: 2, [F]: 2 }, 'cheese/triple': { [S]: 3, [F]: 3 },
+    'chicken/simple': { [PP]: 1, [F]: 1 }, 'chicken/double': { [PP]: 2, [F]: 2 }, 'fish/simple': { [FI]: 1, [F]: 1 }, 'fish/double': { [FI]: 2, [F]: 2 },
+    'hummer/h1': { [S]: 2, [F]: 2 }, 'hummer/h2': { [S]: 4, [F]: 4 }, 'hummer/h3': { [S]: 6, [F]: 6 }, country: { [S]: 2, [G]: 1, [F]: 2 },
+    kebab: { [K]: 1 }, steak: { [S]: 2, [F]: 2 }, escalope: { [E]: 1, [F]: 2 }, 'curry-tandoori/curry': { [CU]: 1, [F]: 2 }, 'curry-tandoori/tandoori': { [TA]: 1, [F]: 2 }, 'curry-tandoori/mixte': { [CU]: 0.5, [TA]: 0.5, [F]: 2 },
+    farmer: { [S]: 3, [F]: 3, [G]: 1 }, radical: { [S]: 2, [CB]: 1, [F]: 2 }, 'triple-steak': { [S]: 3, [O]: 1, [D]: 1, [F]: 3 }, 'chicken-boursin': { [TA]: 1, [O]: 1, [F]: 2 }, 'le-must': { [S]: 2, [E]: 1, [F]: 2 }, '4x4': { [S]: 4, [F]: 4 }, 'le-tremblay': { [S]: 3, [O]: 1, [D]: 1, [E]: 1, [F]: 3 },
+    tacos: { [TO]: 1 }, nuggets: { Nuggets: 8 }, wings: { Wings: 8 }, 'magnum/classic': { 'Magnum Classic': 1 }, 'magnum/almond': { 'Magnum Almond': 1 }, 'supplements:Œuf': { [O]: 1 },
+    'pain:Pain maison': { [PM]: 1 }, 'pain:Tortilla': { [TO]: 1 }, 'painMaison:Avec 1 pain maison': { [PM]: 1 },
+    'viandes:Kebab': { [K]: 1 }, 'viandes:Chicken curry': { [CU]: 1 }, 'viandes:Chicken tandoori': { [TA]: 1 }, 'viandes:Cordon bleu': { [CB]: 1 }, 'viandes:Escalope': { [E]: 1 }, 'viandes:Poulet pané': { [PP]: 1 }
+  };
+  const plus = (cle, nom) => (r[cle] ??= {})[nom] = 1;
+  for (const b of MENU.groupes.boisson.choix) plus(`boisson:${b.nom}`, b.nom);
+  for (const c of MENU.categories) for (const a of c.articles.flatMap(x => x.liste || [x])) {
+    if (c.id === 'burgers') plus(a.id, BU);
+    if (c.id === 'desserts' && a.id !== 'magnum') plus(a.id, a.nom);
+    if (c.id === 'pizzas') for (const f of a.formats) plus(`${a.id}/${f.id}`, `Pâtes à pizza ${f.nom}`);
+    if (a.options.includes('boisson')) plus(a.id, FR);
+  }
+  const cles = MENU.cles(); for (const k of Object.keys(r)) if (!Object.hasOwn(cles, k)) delete r[k];
+  return r;
+}
+function modifierStock(db, b, MENU, nouvelId) {
+  const stock = db.stock;
+  const nombre = x => Number.isFinite(x) && x >= 0 && x <= 1e6 ? arrondi(x) : erreur('Quantité invalide.');
   const texte = (x, n) => typeof x === 'string' ? x.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n) : '';
+  const deNom = n => stock.find(x => x.nom.toLowerCase() === n.toLowerCase());
   if (b.type === 'ajout') {
     if (stock.length >= 500) erreur('Stock trop grand.');
     const nom = texte(b.nom, 60); if (!nom) erreur('Indiquez un nom.');
-    if (stock.some(x => x.nom.toLowerCase() === nom.toLowerCase())) erreur('Ce produit est déjà dans le stock.');
-    return void stock.push({ id, nom, unite: texte(b.unite, 20) || 'unités', qte: nombre(b.qte, 0), seuil: nombre(b.seuil, 0) });
+    if (deNom(nom)) erreur('Ce produit est déjà dans le stock.');
+    const x = { id: nouvelId(), nom, unite: texte(b.unite, 20) || 'pièces', qte: nombre(b.qte), seuil: nombre(b.seuil) };
+    stock.push(x); return noter(db, x, x.qte, 'Stock de départ');
   }
-  const i = stock.findIndex(x => x.id === b.id); if (i < 0) erreur('Produit introuvable.');
-  if (b.type === 'suppression') return void stock.splice(i, 1);
-  if (b.type === 'mouvement') { if (!Number.isFinite(b.delta)) erreur('Quantité invalide.'); return void (stock[i].qte = nombre(Math.max(0, stock[i].qte + b.delta), 0)); }
-  if (b.type === 'valeurs') { const q = nombre(b.qte, 0), s = nombre(b.seuil, 0); stock[i].qte = q; stock[i].seuil = s; return; }
-  erreur('Action inconnue.');
+  if (b.type === 'depart') {
+    for (const [cle, produits] of Object.entries(recettesDepart(MENU))) {
+      if (db.recettes[cle]) continue; // ne touche pas à ce que le patron a déjà réglé
+      const x = {};
+      for (const [nom, q] of Object.entries(produits)) {
+        let s = deNom(nom); if (!s) stock.push(s = { id: nouvelId(), nom, unite: UNITES[nom] || P, qte: 0, seuil: 0 });
+        x[s.id] = q;
+      }
+      db.recettes[cle] = x;
+    }
+    return;
+  }
+  const x = stock.find(s => s.id === b.id); if (!x) erreur('Produit introuvable.');
+  if (b.type === 'suppression') { stock.splice(stock.indexOf(x), 1); for (const c of Object.values(db.recettes)) delete c[x.id]; return; }
+  if (b.type === 'recette') {
+    if (typeof b.cle !== 'string' || !Object.hasOwn(MENU.cles(), b.cle)) erreur('Article inconnu.');
+    const q = nombre(b.qte), c = db.recettes[b.cle] ??= {};
+    if (q) c[x.id] = q; else delete c[x.id];
+    return;
+  }
+  const avant = x.qte;
+  if (b.type === 'mouvement') {
+    if (!Object.hasOwn(MOTIFS, b.motif) || b.motif === 'correction') erreur('Motif inconnu.');
+    const q = nombre(b.qte); if (!q) erreur('Indiquez une quantité.');
+    x.qte = nombre(b.motif === 'perte' ? Math.max(0, x.qte - q) : x.qte + q);
+  } else if (b.type === 'valeurs') { const q = nombre(b.qte), s = nombre(b.seuil); x.qte = q; x.seuil = s; b.motif = 'correction'; }
+  else erreur('Action inconnue.');
+  noter(db, x, x.qte - avant, MOTIFS[b.motif]);
 }
-module.exports = { stats, entre, periode, reglages, modifierCarte, modifierStock, dateParis, plusJours };
+module.exports = { stats, entre, periode, reglages, modifierCarte, modifierStock, sortirStock, rentrerStock, dateParis, plusJours };

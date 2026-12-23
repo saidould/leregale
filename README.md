@@ -22,7 +22,14 @@ npm start
 
 Ventes, historique des commandes et export Excel, prix et ruptures, stock, horaires et fermetures exceptionnelles.
 Les changements faits là s'appliquent tout de suite et passent avant `config.json` et `public/menu.js`. Ils sont enregistrés dans `DATA_DIR`.
-Les ventes affichées sont celles du site uniquement. Ce n'est pas un logiciel de caisse.
+Ce n'est pas un logiciel de caisse : les paiements au comptoir ne sont pas enregistrés.
+
+## Prise de commande et tickets
+
+- http://localhost:3000/commande (mot de passe cuisine) : commandes au comptoir ou par téléphone, envoyées en cuisine.
+- Tickets client et cuisine, papier 80 ou 58 mm, avec l'imprimante installée sur l'appareil.
+- Pour imprimer sans fenêtre de confirmation, ouvrir Chrome avec l'option `--kiosk-printing`.
+- Chaque commande sort du stock les produits réglés dans Gestion > Stock ; une annulation les remet.
 
 ## Modifier
 

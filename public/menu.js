@@ -120,7 +120,7 @@
     if (!f) throw new Error(`${a.nom} : format inconnu`);
     const q = l.qte;
     if (!Number.isInteger(q) || q < 1 || q > 20) throw new Error(`${a.nom} : quantité invalide`);
-    let prix = f.prix; const details = [];
+    let prix = f.prix; const details = [], cles = [a.id, `${a.id}/${f.id}`]; // cles : sert à sortir les produits du stock
     const opts = l.options || {};
     for (const gid of a.options) {
       const g = groupes[gid], { min, max } = limites(g, f);
@@ -131,11 +131,11 @@
         const ch = g.choix.find(x => x.nom === n);
         if (!ch) throw new Error(`${a.nom} : choix inconnu`);
         if (ch.epuise) throw new Error(`${a.nom} : « ${n} » est épuisé pour le moment`);
-        prix += ch.prix;
+        prix += ch.prix; cles.push(`${gid}:${n}`);
       }
       if (choisis.length) details.push(`${g.nom} : ${choisis.join(', ')}`);
     }
-    return { nom: a.nom + (f.nom ? ' ' + f.nom : ''), details, unitaire: prix, qte: q, total: prix * q };
+    return { nom: a.nom + (f.nom ? ' ' + f.nom : ''), details, cles, unitaire: prix, qte: q, total: prix * q };
   }
 
   const MENU = { groupes, categories, articles, limites, calculer, cles, appliquer };
