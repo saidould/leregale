@@ -1,0 +1,17 @@
+{
+  "nom": "LE REGALE",
+  "adresse": "15 Pl. Aristide Briand, 95100 Argenteuil",
+  "telephone": "01 30 25 05 85",
+  "email": "",
+  "delaiMinutes": 20,
+  "horaires": {
+    "lundi": [["11:00", "23:00"]],
+    "mardi": [["11:00", "23:00"]],
+    "mercredi": [["11:00", "23:00"]],
+    "jeudi": [["11:00", "23:00"]],
+    "vendredi": [["11:00", "23:00"]],
+    "samedi": [["11:00", "23:00"]],
+    "dimanche": [["11:00", "23:00"]]
+  },
+  "mentions": { "societe": "", "siret": "517 989 695 00013", "siege": "", "responsable": "", "hebergeur": "", "mediateur": "" }
+}

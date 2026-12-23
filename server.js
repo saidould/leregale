@@ -1,0 +1,232 @@
+'use strict';
+// Serveur du site : fichiers, commandes, paiement Stripe, écran cuisine. Aucune dépendance.
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
+const MENU = require('./public/menu.js');
+try { process.loadEnvFile(path.join(__dirname, '.env')); } catch {}
+
+const E = process.env;
+const PORT = +E.PORT || 3000;
+const SITE = (E.SITE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+const DATA = path.resolve(__dirname, E.DATA_DIR || 'data');
+const PUB = path.join(__dirname, 'public');
+const STRIPE = E.STRIPE_API_URL || 'https://api.stripe.com';
+const config = JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf8'));
+const JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+
+/* ---------- Stockage ---------- */
+fs.mkdirSync(DATA, { recursive: true });
+const FICHIER = path.join(DATA, 'commandes.json');
+let db = { numero: 0, ouvert: true, commandes: [] };
+if (fs.existsSync(FICHIER)) db = JSON.parse(fs.readFileSync(FICHIER, 'utf8')); // illisible = arrêt, pour ne rien écraser
+function sauver() {
+  const tmp = FICHIER + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(db), { mode: 0o600 });
+  fs.renameSync(tmp, FICHIER);
+}
+// RGPD : le nom et le téléphone sont effacés 90 jours après la commande.
+function anonymiser() {
+  const limite = Date.now() - 90 * 864e5; let n = 0;
+  for (const c of db.commandes) if (c.telephone && Date.parse(c.creee) < limite) { c.nom = 'Client'; c.telephone = ''; c.note = ''; n++; }
+  if (n) sauver();
+}
+anonymiser(); setInterval(anonymiser, 864e5).unref();
+
+/* ---------- Horaires (heure de Paris) ---------- */
+const min = h => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
+function maintenant(d = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d).map(x => [x.type, x.value]));
+  return { jour: JOURS.indexOf(p.weekday), minutes: +p.hour * 60 + +p.minute };
+}
+function dansHoraires(h, { jour, minutes }) {
+  if (!Object.values(h || {}).some(x => x.length)) return true; // horaires non renseignés
+  const plages = i => h[JOURS[(i + 7) % 7]] || [];
+  return plages(jour).some(([a, b]) => min(b) > min(a) ? minutes >= min(a) && minutes < min(b) : minutes >= min(a))
+    || plages(jour - 1).some(([a, b]) => min(b) <= min(a) && minutes < min(b)); // fermeture après minuit
+}
+
+/* ---------- Commandes ---------- */
+class Refus extends Error { constructor(m, code = 400) { super(m); this.code = code; } }
+const texte = (x, n) => typeof x === 'string' ? x.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n) : '';
+
+function creerCommande(b, now = maintenant()) {
+  if (!db.ouvert) throw new Refus('Les commandes en ligne sont momentanément fermées.', 409);
+  const nom = texte(b.nom, 60), telephone = texte(b.telephone, 20), note = texte(b.note, 200);
+  if (nom.length < 2) throw new Refus('Indiquez votre nom.');
+  if (!/^(?:\+33|0)[1-9]\d{8}$/.test(telephone.replace(/[\s.-]/g, '').replace(/^0033/, '+33'))) throw new Refus('Indiquez un numéro de téléphone français valide.');
+  if (!['emporter', 'place'].includes(b.mode)) throw new Refus('Choisissez à emporter ou sur place.');
+  if (!['ligne', 'comptoir'].includes(b.paiement)) throw new Refus('Choisissez un moyen de paiement.');
+  if (b.paiement === 'ligne' && !E.STRIPE_SECRET_KEY) throw new Refus('Le paiement en ligne n’est pas disponible.');
+  let heure = '', quand = now;
+  if (b.heure) {
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.heure)) throw new Refus('Heure de retrait invalide.');
+    heure = b.heure; let m = min(heure);
+    // Une heure passée de plus de 12 h est comprise comme « après minuit ».
+    const demain = m < now.minutes && now.minutes - m > 720;
+    if (!demain && m < now.minutes + config.delaiMinutes) throw new Refus(`Choisissez une heure dans au moins ${config.delaiMinutes} minutes.`);
+    quand = { jour: demain ? (now.jour + 1) % 7 : now.jour, minutes: m };
+  }
+  if (!dansHoraires(config.horaires, quand)) throw new Refus(heure ? 'Le restaurant est fermé à cette heure.' : 'Le restaurant est fermé. Choisissez une heure de retrait.', 409);
+  if (!Array.isArray(b.lignes) || !b.lignes.length || b.lignes.length > 40) throw new Refus('Votre panier est vide ou trop grand.');
+  let lignes; try { lignes = b.lignes.map(MENU.calculer); } catch (e) { throw new Refus(e.message); }
+  const total = lignes.reduce((s, l) => s + l.total, 0);
+  const c = { id: crypto.randomUUID(), numero: 0, creee: new Date().toISOString(), nom, telephone, note, mode: b.mode, heure, paiement: b.paiement, paye: false, statut: b.paiement === 'ligne' ? 'attente' : 'nouvelle', lignes, total };
+  if (c.statut === 'nouvelle') c.numero = ++db.numero;
+  db.commandes.push(c); sauver();
+  return c;
+}
+function marquerPayee(c, session) {
+  if (c.paye || session.payment_status !== 'paid' || session.amount_total !== c.total || session.currency !== 'eur') return;
+  c.paye = true; c.statut = 'nouvelle'; c.numero = ++db.numero; c.payeeLe = new Date().toISOString(); sauver();
+}
+
+/* ---------- Stripe ---------- */
+async function stripe(chemin, corps, cle) {
+  const r = await fetch(STRIPE + '/v1/' + chemin, {
+    method: corps ? 'POST' : 'GET', body: corps, signal: AbortSignal.timeout(15000),
+    headers: { Authorization: 'Bearer ' + E.STRIPE_SECRET_KEY, ...(corps && { 'Content-Type': 'application/x-www-form-urlencoded', 'Idempotency-Key': cle }) }
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error('Stripe : ' + (j.error?.message || r.status));
+  return j;
+}
+async function ouvrirPaiement(c) {
+  const p = new URLSearchParams({ mode: 'payment', locale: 'fr', 'payment_method_types[0]': 'card', client_reference_id: c.id, 'metadata[commande]': c.id,
+    success_url: `${SITE}/?commande=${c.id}`, cancel_url: `${SITE}/?annule=1`, expires_at: String(Math.floor(Date.now() / 1000) + 31 * 60) });
+  c.lignes.forEach((l, i) => {
+    const k = `line_items[${i}]`;
+    p.set(`${k}[quantity]`, l.qte); p.set(`${k}[price_data][currency]`, 'eur'); p.set(`${k}[price_data][unit_amount]`, l.unitaire);
+    p.set(`${k}[price_data][product_data][name]`, l.nom);
+    if (l.details.length) p.set(`${k}[price_data][product_data][description]`, l.details.join(' / ').slice(0, 500));
+  });
+  const s = await stripe('checkout/sessions', p, c.id);
+  c.session = s.id; sauver();
+  return s.url;
+}
+function signatureValide(brut, entete, secret, now = Date.now()) {
+  const parts = String(entete || '').split(',').map(x => x.split('='));
+  const t = parts.find(x => x[0] === 't')?.[1];
+  if (!secret || !t || Math.abs(now / 1000 - t) > 300) return false;
+  const h = crypto.createHmac('sha256', secret).update(t + '.').update(brut).digest();
+  return parts.some(([k, x]) => { if (k !== 'v1') return false; const b = Buffer.from(x || '', 'hex'); return b.length === h.length && crypto.timingSafeEqual(b, h); });
+}
+
+/* ---------- Référencement : fiche restaurant pour Google et aperçu de partage ---------- */
+function pageAccueil() {
+  const h = s => String(s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[m]);
+  const [rue, cp = '', ville = ''] = config.adresse.split(/,\s*(\d{5})\s+/);
+  const EN = { lundi: 'Monday', mardi: 'Tuesday', mercredi: 'Wednesday', jeudi: 'Thursday', vendredi: 'Friday', samedi: 'Saturday', dimanche: 'Sunday' };
+  const heures = Object.entries(config.horaires).flatMap(([j, p]) => p.map(([opens, closes]) => ({ '@type': 'OpeningHoursSpecification', dayOfWeek: EN[j], opens, closes })));
+  const fiche = { '@context': 'https://schema.org', '@type': 'FastFoodRestaurant', name: config.nom, url: SITE + '/', image: SITE + '/partage.jpg', menu: SITE + '/#la-carte',
+    servesCuisine: ['Burgers', 'Kebab', 'Tacos', 'Pizza'], address: { '@type': 'PostalAddress', streetAddress: rue, postalCode: cp, addressLocality: ville, addressCountry: 'FR' },
+    ...(config.telephone && { telephone: config.telephone }), ...(heures.length && { openingHoursSpecification: heures }) };
+  const titre = h(`${config.nom}${ville ? ' à ' + ville : ''} : burgers, tacos, pizzas à commander en ligne`);
+  const seo = `<link rel="canonical" href="${h(SITE)}/"><meta property="og:type" content="website"><meta property="og:locale" content="fr_FR"><meta property="og:title" content="${titre}"><meta property="og:url" content="${h(SITE)}/"><meta property="og:image" content="${h(SITE)}/partage.jpg"><meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">${JSON.stringify(fiche).replace(/</g, '\\u003c')}</script>`;
+  return fs.readFileSync(path.join(PUB, 'index.html'), 'utf8').replace(/<title>.*?<\/title>/, () => `<title>${titre}</title>`).replace('<!--SEO-->', () => seo);
+}
+
+/* ---------- HTTP ---------- */
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const compteur = new Map(); setInterval(() => compteur.clear(), 6e5).unref();
+function limiter(req, sujet, max) {
+  // « cf » : Cloudflare est devant (Render) et donne l'adresse du visiteur dans cf-connecting-ip.
+  const ip = (E.TRUST_PROXY === 'cf' && req.headers['cf-connecting-ip'])
+    || (E.TRUST_PROXY ? String(req.headers['x-forwarded-for'] || '').split(',').pop().trim() : req.socket.remoteAddress);
+  const k = sujet + ip, n = (compteur.get(k) || 0) + 1; compteur.set(k, n);
+  if (n > max) throw new Refus('Trop de tentatives. Réessayez dans quelques minutes.', 429);
+}
+function lire(req) {
+  return new Promise((ok, ko) => {
+    const m = []; let n = 0;
+    req.on('data', d => { n += d.length; if (n > 262144) { ko(new Refus('Requête trop grande.', 413)); req.destroy(); } else m.push(d); });
+    req.on('end', () => ok(Buffer.concat(m))); req.on('error', ko);
+  });
+}
+async function lireJson(req) {
+  if (!String(req.headers['content-type']).startsWith('application/json')) throw new Refus('Format attendu : JSON.', 415);
+  try { const j = JSON.parse(await lire(req)); if (j && typeof j === 'object') return j; } catch (e) { if (e instanceof Refus) throw e; }
+  throw new Refus('Requête illisible.');
+}
+const sha = x => crypto.createHash('sha256').update(x).digest();
+function cuisineAutorisee(req, res) {
+  const mdp = E.ADMIN_PASSWORD || '';
+  if (mdp.length < 10) throw new Refus('Écran cuisine désactivé : définir ADMIN_PASSWORD (10 caractères minimum).', 503);
+  const [t, v] = String(req.headers.authorization || '').split(' ');
+  if (t === 'Basic' && v) {
+    const recu = Buffer.from(v, 'base64').toString(), i = recu.indexOf(':');
+    if (crypto.timingSafeEqual(sha(recu.slice(i + 1)), sha(mdp))) return true;
+    limiter(req, 'mdp', 20);
+  }
+  res.setHeader('WWW-Authenticate', 'Basic realm="Cuisine", charset="UTF-8"');
+  throw new Refus('Mot de passe requis.', 401);
+}
+const publique = c => ({ id: c.id, numero: c.numero, statut: c.statut, total: c.total, paye: c.paye, heure: c.heure, mode: c.mode });
+
+async function traiter(req, res) {
+  const u = new URL(req.url, SITE), chemin = u.pathname;
+  const json = (o, code = 200) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
+
+  if (chemin === '/mode.js' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': TYPES['.js'], 'Cache-Control': 'no-store' });
+    return res.end('window.SITE=' + JSON.stringify({ ...config, demo: false, ouvert: db.ouvert, carte: !!E.STRIPE_SECRET_KEY }).replace(/</g, '\\u003c'));
+  }
+  if (chemin === '/api/commandes' && req.method === 'POST') {
+    limiter(req, 'commande', 10);
+    const c = creerCommande(await lireJson(req));
+    if (c.paiement === 'comptoir') return json(publique(c), 201);
+    try { return json({ id: c.id, paiement: await ouvrirPaiement(c) }, 201); }
+    catch (e) { console.error(e.message); c.statut = 'echec'; sauver(); throw new Refus('Le paiement en ligne ne répond pas. Réessayez ou payez au comptoir.', 502); }
+  }
+  let m = chemin.match(/^\/api\/commandes\/([\w-]{36})$/);
+  if (m && req.method === 'GET') {
+    const c = db.commandes.find(x => x.id === m[1]);
+    if (!c) throw new Refus('Commande introuvable.', 404);
+    if (c.statut === 'attente' && c.session) try { marquerPayee(c, await stripe('checkout/sessions/' + encodeURIComponent(c.session))); } catch (e) { console.error(e.message); }
+    return json(publique(c));
+  }
+  if (chemin === '/api/stripe' && req.method === 'POST') {
+    const brut = await lire(req);
+    if (!signatureValide(brut, req.headers['stripe-signature'], E.STRIPE_WEBHOOK_SECRET)) throw new Refus('Signature invalide.');
+    const ev = JSON.parse(brut), s = ev.data?.object;
+    if (ev.type === 'checkout.session.completed') { const c = db.commandes.find(x => x.id === s.metadata?.commande); if (c) marquerPayee(c, s); }
+    return json({ ok: true });
+  }
+  if (chemin === '/cuisine' && req.method === 'GET') { cuisineAutorisee(req, res); res.setHeader('Cache-Control', 'no-store'); return fichier(res, path.join(__dirname, 'cuisine.html')); }
+  if (chemin === '/api/cuisine' && req.method === 'GET') {
+    cuisineAutorisee(req, res);
+    const depuis = Date.now() - 864e5;
+    return json({ ouvert: db.ouvert, commandes: db.commandes.filter(c => c.numero && Date.parse(c.creee) > depuis) });
+  }
+  if (chemin === '/api/cuisine' && req.method === 'POST') {
+    cuisineAutorisee(req, res);
+    const b = await lireJson(req);
+    if (typeof b.ouvert === 'boolean') db.ouvert = b.ouvert;
+    else {
+      const c = db.commandes.find(x => x.id === b.id && x.numero);
+      if (!c || !['nouvelle', 'preparation', 'prete', 'terminee', 'annulee'].includes(b.statut)) throw new Refus('Commande ou statut inconnu.');
+      c.statut = b.statut;
+    }
+    sauver(); return json({ ok: true });
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') throw new Refus('Méthode non autorisée.', 405);
+  let nom; try { nom = decodeURIComponent(chemin); } catch { throw new Refus('Adresse invalide.'); }
+  if (nom === '/' || nom === '/index.html') { res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' }); return res.end(pageAccueil()); }
+  const f = path.join(PUB, nom);
+  if (!f.startsWith(PUB + path.sep) || !TYPES[path.extname(f)] || !fs.existsSync(f)) throw new Refus('Page introuvable.', 404);
+  res.setHeader('Cache-Control', /\.(webp|woff2|jpg|svg)$/.test(f) ? 'public, max-age=604800' : 'no-cache');
+  fichier(res, f);
+}
+function fichier(res, f) { res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] }); fs.createReadStream(f).pipe(res); }
+
+const serveur = http.createServer((req, res) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('X-Frame-Options', 'DENY'); res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  traiter(req, res).catch(e => {
+    if (!(e instanceof Refus)) console.error(e);
+    if (res.headersSent) return res.destroy();
+    res.writeHead(e.code >= 400 && e instanceof Refus ? e.code : 500, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ erreur: e instanceof Refus ? e.message : 'Erreur du serveur. Réessayez.' }));
+  });
+});
+if (require.main === module) serveur.listen(PORT, () => console.log(`Site : ${SITE}\nCuisine : ${SITE}/cuisine\nPaiement en ligne : ${E.STRIPE_SECRET_KEY ? 'actif' : 'inactif (STRIPE_SECRET_KEY absente)'}`));
+module.exports = { serveur, dansHoraires, creerCommande, signatureValide, config };

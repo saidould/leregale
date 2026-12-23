@@ -1,1 +1,47 @@
-# leregale
+# Site de commande du restaurant
+
+Site avec carte, panier, commande à emporter ou sur place, paiement par carte (Stripe) ou au comptoir, et un écran cuisine.
+Aucune dépendance à installer : il faut seulement Node.js 20.12 ou plus récent.
+
+## Lancer
+
+```bash
+cp .env.example .env
+```
+
+```bash
+npm start
+```
+
+- Site : http://localhost:3000
+- Cuisine : http://localhost:3000/cuisine (identifiant libre, mot de passe = `ADMIN_PASSWORD` du fichier `.env`)
+
+## Modifier
+
+| Quoi | Où |
+|---|---|
+| Nom, adresse, téléphone, horaires, mentions légales | `config.json` |
+| Plats, prix (en centimes), sauces, boissons, suppléments | `public/menu.js` |
+| Photos | `public/img/` |
+| Plats de la vitrine en haut de page | liste `UNE` dans `public/app.js` (image `hero-` et `mini-` du plat) |
+| Textes et prix des 3 bannières | `public/index.html`, section `promos` (à changer aussi si un prix change) |
+
+Horaires, exemple avec deux services et une fermeture après minuit :
+`"vendredi": [["11:30", "14:30"], ["18:00", "01:00"]]`. Tant que tous les jours sont vides, le site accepte les commandes 24 h/24.
+Redémarrer le serveur après une modification.
+
+## Mettre en ligne
+
+1. Prendre un hébergeur qui fait tourner Node.js en continu **avec un disque persistant** (un VPS, Render, Railway...). Un hébergement de pages statiques ne suffit pas. Une seule instance du serveur.
+2. Brancher le nom de domaine en HTTPS, et renseigner dans l'hébergeur : `SITE_URL` (https://...), `ADMIN_PASSWORD`, `DATA_DIR` (sur le disque persistant), `TRUST_PROXY` (`cf` chez Render, `1` derrière un autre proxy). Chez Render, `render.yaml` règle tout sauf `ADMIN_PASSWORD` et les clés Stripe.
+3. Créer un compte Stripe au nom du restaurant. Mettre d'abord la clé `sk_test_...` dans `STRIPE_SECRET_KEY` et commander avec la carte de test 4242 4242 4242 4242.
+4. Dans Stripe, ajouter un webhook vers `https://VOTRE-DOMAINE/api/stripe` pour l'événement `checkout.session.completed`, et copier son secret dans `STRIPE_WEBHOOK_SECRET`. Sans lui, un client qui ferme la page juste après avoir payé n'apparaît pas en cuisine.
+5. Quand tout marche, passer aux clés `sk_live_...` et refaire un webhook en mode réel.
+
+Les remboursements se font dans Stripe. Les commandes sont dans `DATA_DIR/commandes.json` : à sauvegarder.
+
+## Tests
+
+```bash
+npm test
+```

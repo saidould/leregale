@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LE REGALE, commande en ligne</title>
+<meta name="claude:search" content="Site de commande en ligne du restaurant LE REGALE à Argenteuil : burgers, sandwichs, tacos, pizzas, assiettes et desserts. On cherche un plat, on compose son menu, on remplit un panier et on commande à emporter ou sur place. Accueil façon affiche avec vitrine de plats sur panneau jaune, puis une photo par plat, rayons, panier toujours visible, accès et questions fréquentes.">
+<meta name="description" content="Burgers, sandwichs, tacos et pizzas à Argenteuil : commandez en ligne, à emporter ou sur place.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<!--SEO-->
+<link rel="preload" href="fonts/anton-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a class="logo" href="#accueil" data-nom>LE REGALE</a>
+  <div class="menu"><a href="#la-carte">La carte</a><a href="#commander">Comment commander</a><a href="#acces">Nous trouver</a></div>
+  <button id="ouvrir-panier" class="btn jaune" type="button">Panier <b id="nb">0</b></button>
+</header>
+
+<main>
+  <section class="hero" id="accueil">
+    <div class="texte">
+      <p id="statut" hidden></p>
+      <h1>Burgers, tacos et pizzas à Argenteuil</h1>
+      <p>Commandez en ligne, à emporter ou à manger sur place.</p>
+      <div class="actions"><a class="btn jaune" href="#la-carte">Voir la carte et commander</a><a class="btn contour" data-itineraire>Itinéraire</a></div>
+      <p id="etat" class="etat" hidden></p>
+    </div>
+    <div class="vitrine" id="vitrine"></div>
+    <div class="vignettes" id="vignettes" role="group" aria-label="Plats à la une"></div>
+  </section>
+  <section class="infos" aria-label="En bref">
+    <p><strong id="bref-adresse"></strong><span id="bref-ville"></span></p>
+    <p><strong>À emporter ou sur place</strong><span id="bref-delai"></span></p>
+    <p><strong>Paiement au choix</strong><span id="bref-paiement"></span></p>
+  </section>
+  <section class="promos" aria-label="À découvrir">
+    <a class="p-tacos" href="#tacos"><span><strong>Tacos sauce fromagère maison</strong><em>1, 2 ou 3 viandes, dès 10,50 €</em></span><img src="img/hero-tacos.webp" alt=""></a>
+    <a class="p-pizzas" href="#pizzas"><span><strong>20 pizzas au choix</strong><em>Senior 10 €, Mega 16 €</em></span><img src="img/hero-pizza1.webp" alt=""></a>
+    <a class="p-assiette" href="#assiettes"><span><strong>Assiette complète</strong><em>Frites et boisson, 14,50 €</em></span><img src="img/hero-assiette.webp" alt=""></a>
+  </section>
+  <div class="boutique" id="la-carte">
+    <div>
+      <div class="titre"><h2>La carte</h2><label>Chercher un plat<input id="recherche" type="search" placeholder="Poulet, chèvre, merguez..." autocomplete="off"></label></div>
+      <nav id="nav" aria-label="Rayons de la carte"></nav>
+      <p id="rien" role="status" hidden>Aucun plat ne correspond. Essayez un autre mot.</p>
+      <div id="carte"></div>
+    </div>
+    <aside id="resume" aria-label="Votre commande"></aside>
+  </div>
+
+  <section class="bande" id="commander">
+    <h2>Comment commander</h2>
+    <ol>
+      <li><h3>Composez</h3><p>Choisissez vos plats, puis la viande, le pain, les sauces et la boisson. Le prix se met à jour à chaque choix.</p></li>
+      <li><h3>Validez</h3><p>Indiquez votre nom, votre téléphone et l’heure voulue, puis choisissez votre moyen de paiement.</p></li>
+      <li><h3>Récupérez</h3><p>Suivez la préparation sur votre téléphone et donnez votre numéro de commande au comptoir.</p></li>
+    </ol>
+  </section>
+
+  <section class="bande" id="acces">
+    <div><h2>Nous trouver</h2><p id="adresse" class="grand"></p><p id="contact"></p>
+      <div class="actions"><a class="btn jaune" data-itineraire>Google Maps</a><a class="btn contour" id="waze">Waze</a></div></div>
+    <div><h3>Horaires</h3><div id="horaires"></div></div>
+  </section>
+
+  <section class="bande" id="questions">
+    <h2>Questions fréquentes</h2>
+    <div>
+      <details><summary>Puis-je choisir mon heure de retrait&nbsp;?</summary><p>Oui. Au moment de valider, choisissez « À une heure précise ». Sinon, la commande est préparée dès que possible.</p></details>
+      <details><summary>Le paiement en ligne est-il sécurisé&nbsp;?</summary><p>Oui. Vous payez sur la page de Stripe, un prestataire de paiement spécialisé. Le restaurant ne voit jamais votre numéro de carte.</p></details>
+      <details><summary>Où trouver les allergènes&nbsp;?</summary><p>La liste est disponible au restaurant. En cas d’allergie, renseignez-vous avant de commander.</p></details>
+      <details><summary>Comment modifier ou annuler une commande&nbsp;?</summary><p>Contactez le restaurant au plus vite avec votre numéro de commande. Une fois la préparation commencée, ce n’est plus toujours possible.</p></details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p class="logo" data-nom>LE REGALE</p>
+  <p id="pied-adresse"></p>
+  <button type="button" id="ouvrir-mentions" class="lien">Mentions légales et confidentialité</button>
+  <p>Photos non contractuelles.</p>
+</footer>
+
+<button id="barre" class="btn noir" type="button" hidden></button>
+
+<dialog id="produit" aria-labelledby="p-titre"><form id="p-form" novalidate></form></dialog>
+
+<dialog id="panier" aria-labelledby="c-titre">
+  <div class="tete"><h2 id="c-titre">Votre panier</h2><button type="button" class="fermer" data-fermer aria-label="Fermer">×</button></div>
+  <div id="lignes"></div>
+  <form id="commande" novalidate>
+    <fieldset><legend>Votre repas</legend><div class="choix">
+      <label><input type="radio" name="mode" id="m-emporter" value="emporter" checked><span>À emporter</span></label>
+      <label><input type="radio" name="mode" id="m-place" value="place"><span>Sur place</span></label></div></fieldset>
+    <fieldset><legend>Quand ?</legend><div class="choix">
+      <label><input type="radio" name="quand" id="q-asap" value="asap" checked><span>Dès que possible</span></label>
+      <label><input type="radio" name="quand" id="q-heure" value="heure"><span>À une heure précise</span></label></div>
+      <label class="champ" id="bloc-heure" hidden>Heure de retrait<input type="time" id="heure"></label></fieldset>
+    <label class="champ">Nom<input id="nom" autocomplete="name" maxlength="60"></label>
+    <label class="champ">Téléphone<input id="telephone" type="tel" autocomplete="tel" maxlength="20"></label>
+    <label class="champ">Remarque (facultatif)<textarea id="note" rows="2" maxlength="200" placeholder="Sans oignon, bien cuit..."></textarea></label>
+    <fieldset><legend>Paiement</legend><div class="choix">
+      <label id="opt-ligne"><input type="radio" name="paiement" id="p-ligne" value="ligne"><span>Carte en ligne</span></label>
+      <label><input type="radio" name="paiement" id="p-comptoir" value="comptoir" checked><span>Au comptoir</span></label></div></fieldset>
+    <p id="erreur" class="erreur" role="alert" hidden></p>
+    <button class="btn rouge large" id="valider"></button>
+    <p class="petit">Votre nom et votre téléphone servent uniquement à préparer cette commande.</p>
+  </form>
+</dialog>
+
+<dialog id="suivi" aria-labelledby="s-titre">
+  <div class="tete"><h2 id="s-titre"></h2><button type="button" class="fermer" data-fermer aria-label="Fermer">×</button></div>
+  <p id="s-texte" role="status"></p><ol id="s-etapes"></ol>
+</dialog>
+
+<dialog id="mentions" aria-labelledby="l-titre">
+  <div class="tete"><h2 id="l-titre">Mentions légales</h2><button type="button" class="fermer" data-fermer aria-label="Fermer">×</button></div>
+  <dl id="l-liste"></dl>
+  <h3>Commandes</h3><p>Prix en euros, taxes comprises. La commande est ferme dès sa validation. S’agissant de repas préparés à la demande et périssables, le droit de rétractation ne s’applique pas (article L221-28 du Code de la consommation).</p>
+  <h3>Vos données</h3><p>Nom, téléphone et contenu de la commande servent à la préparer. Le nom et le téléphone sont effacés après 90 jours. Le paiement par carte est traité par Stripe : le restaurant ne voit jamais votre numéro de carte. Votre panier et vos coordonnées sont aussi gardés dans votre navigateur pour la prochaine commande. Pour consulter ou supprimer vos données, contactez le restaurant.</p>
+</dialog>
+
+<script src="mode.js"></script>
+<script src="menu.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

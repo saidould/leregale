@@ -1,0 +1,262 @@
+{
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
+  const euro = c => (c / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
+  const SITE = window.SITE || { nom: 'LE REGALE', horaires: {}, mentions: {}, ouvert: false };
+  const lire = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+  const ecrire = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+  /* ---------- Panier (les lignes devenues invalides sont retirées) ---------- */
+  let panier = lire('panier', []);
+  panier = Array.isArray(panier) ? panier.filter(l => { try { MENU.calculer(l); return true; } catch { return false; } }) : [];
+  const total = () => panier.reduce((s, l) => s + MENU.calculer(l).total, 0);
+  const nombre = () => panier.reduce((s, l) => s + l.qte, 0);
+
+  const large = matchMedia('(min-width:1100px)');
+
+  /* ---------- Carte ---------- */
+  const min = a => Math.min(...a.formats.map(f => f.prix));
+  const ou = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' ou ' + l.at(-1) : l[0];
+  const fiche = a => { const n = a.formats.length, une = n === 1, varie = a.formats.some(f => f.prix !== a.formats[0].prix); return `<article id="${a.id === 'tacos' ? 'tacos-menu' : a.id}">
+    <img src="img/${a.img}.webp" alt="" width="960" height="720" loading="lazy">
+    <div><h3>${esc(a.nom)}</h3><p>${esc(une ? a.formats[0].desc : ou(a.formats.map(f => f.nom)))}</p>
+    <div class="prix"><b>${varie ? '<small>dès</small> ' : ''}${euro(min(a))}</b><button type="button" class="btn jaune" data-id="${a.id}" data-format="${a.formats[0].id}" aria-label="${a.options.length || !une ? 'Choisir' : 'Ajouter'} ${esc(a.nom)}">${a.options.length || !une ? 'Choisir' : 'Ajouter'}</button></div></div></article>`; };
+  const pizza = a => `<div class="pizza"><h4>${esc(a.nom)}</h4><p>${esc(a.formats[0].desc)}</p><div>${a.formats.map(f =>
+    `<button type="button" data-id="${a.id}" data-format="${f.id}" aria-label="Ajouter ${esc(a.nom)} ${f.nom}, ${euro(f.prix)}">${f.nom} <b>${euro(f.prix)}</b></button>`).join('')}</div></div>`;
+  $('carte').innerHTML = MENU.categories.map(c => `<section class="rayon" id="${c.id}">
+    ${c.id === 'pizzas' ? `<div class="banniere"><div><h2>${esc(c.nom)}</h2><p>${esc(c.note)}</p></div><img src="img/hero-pizza1.webp" alt="" loading="lazy"></div>` : `<h2>${esc(c.nom)}</h2>${c.note ? `<p class="note">${esc(c.note)}</p>` : ''}`}
+    ${c.articles[0].liste ? c.articles.map(g => `<div class="groupe"><h3>${esc(g.titre)}</h3><div class="pizzas">${g.liste.map(pizza).join('')}</div></div>`).join('')
+      : `<div class="grille">${c.articles.map(fiche).join('')}</div>`}</section>`).join('');
+  const plats = c => c.articles.flatMap(a => a.liste || [a]);
+  /* ---------- Recherche (sans accents ni majuscules) ---------- */
+  const simple = s => s.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const index = MENU.categories.flatMap(c => plats(c).map(a => ({
+    el: document.querySelector(`#${c.id} [data-id="${a.id}"]`).closest('article,.pizza'),
+    mots: simple([c.nom, a.nom, ...a.formats.flatMap(f => [f.nom, f.desc]), ...a.options.filter(g => !['boisson', 'sauces', 'supplements'].includes(g)).flatMap(g => MENU.groupes[g].choix.map(x => x.nom))].join(' '))
+  })));
+  $('recherche').addEventListener('input', e => {
+    const q = simple(e.target.value).split(/\s+/).filter(Boolean);
+    let n = 0; index.forEach(x => { const ok = q.every(m => x.mots.includes(m)); x.el.hidden = !ok; n += ok; });
+    document.querySelectorAll('.groupe,#carte>section').forEach(s => s.hidden = !s.querySelector('article:not([hidden]),.pizza:not([hidden])'));
+    $('nav').hidden = q.length > 0; $('rien').hidden = n > 0;
+  });
+
+  const MINI = { burgers: 'country', sandwichs: 'tremblay', tacos: 'tacos', pizzas: 'pizza1', assiettes: 'salade', desserts: 'magnum' };
+  $('nav').innerHTML = MENU.categories.map(c => `<a href="#${c.id}"><img src="img/mini-${MINI[c.id]}.webp" alt="">${esc(c.court || c.nom)}</a>`).join('');
+  const vue = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    for (const a of $('nav').children) {
+      const ici = a.hash === '#' + e.target.id; a.classList.toggle('ici', ici);
+      if (ici) $('nav').scrollTo({ left: a.offsetLeft - 40 });
+    }
+  }), { rootMargin: '-30% 0px -65% 0px' });
+  document.querySelectorAll('.rayon').forEach(s => vue.observe(s));
+
+  $('carte').addEventListener('click', e => {
+    const b = e.target.closest('button[data-id]'); if (!b) return;
+    const a = MENU.articles[b.dataset.id];
+    if (a.options.length || (a.formats.length > 1 && !b.closest('.pizza'))) return ouvrirProduit(a, b.dataset.format);
+    ajouter({ id: a.id, format: b.dataset.format, qte: 1, options: {} });
+    if (!large.matches) ouvrirPanier();
+  });
+
+  /* ---------- Composition d'un article ---------- */
+  let en = null;
+  function ouvrirProduit(a, format, index = -1) {
+    const l = index >= 0 ? structuredClone(panier[index]) : { id: a.id, format, qte: 1, options: {} };
+    en = { a, l, index }; dessinerProduit(); $('produit').showModal(); $('produit').scrollTop = 0;
+  }
+  function dessinerProduit() {
+    const { a, l, index } = en, f = a.formats.find(x => x.id === l.format);
+    $('p-form').innerHTML = `<div class="tete"><h2 id="p-titre">${esc(a.nom)}</h2><button type="button" class="fermer" data-fermer aria-label="Fermer">×</button></div>
+      ${a.img ? `<img class="grande" src="img/${a.img}.webp" alt="" width="960" height="720">` : ''}
+      ${a.formats.length > 1 ? `<fieldset><legend>Format</legend><div class="choix rangs">${a.formats.map(x => `<label><input type="radio" name="format" value="${x.id}" ${x === f ? 'checked' : ''}><span><span>${esc(x.nom)}${x.desc ? `<small>${esc(x.desc)}</small>` : ''}</span><b>${euro(x.prix)}</b></span></label>`).join('')}</div></fieldset>` : ''}
+      <p class="desc" id="p-desc"></p>
+      ${a.options.map(gid => { const g = MENU.groupes[gid]; return `<fieldset data-g="${gid}"><legend>${esc(g.nom)} <small></small></legend><div class="choix">${g.choix.map(ch =>
+        `<label><input type="${g.min === 1 && g.max === 1 && !g.selonFormat ? 'radio' : 'checkbox'}" name="${gid}" value="${esc(ch.nom)}" ${(l.options[gid] || []).includes(ch.nom) ? 'checked' : ''}><span>${esc(ch.nom)}${ch.prix ? ` <b>+${euro(ch.prix)}</b>` : ''}</span></label>`).join('')}</div></fieldset>`; }).join('')}
+      <div class="pied"><div class="qte"><button type="button" data-q="-1" aria-label="Moins">−</button><output id="p-qte"></output><button type="button" data-q="1" aria-label="Plus">+</button></div>
+      <button class="btn rouge">${index >= 0 ? 'Modifier' : 'Ajouter'} <span id="p-prix"></span></button></div>`;
+    majProduit();
+  }
+  function majProduit() {
+    const { a, l } = en, f = a.formats.find(x => x.id === l.format); let prix = f.prix;
+    $('p-desc').textContent = a.formats.length > 1 ? '' : f.desc;
+    for (const gid of a.options) {
+      const g = MENU.groupes[gid], { min, max } = MENU.limites(g, f), fs = $('p-form').querySelector(`[data-g="${gid}"]`);
+      const inputs = [...fs.querySelectorAll('input')];
+      inputs.filter(i => i.checked).slice(max).forEach(i => i.checked = false);
+      const ch = inputs.filter(i => i.checked);
+      l.options[gid] = ch.map(i => i.value);
+      if (inputs[0].type === 'checkbox') inputs.forEach(i => i.disabled = !i.checked && ch.length >= max);
+      fs.querySelector('small').textContent = min && max === 1 ? '(1 au choix)' : min ? `(de 1 à ${max})` : max === 1 || max >= g.choix.length ? '(facultatif)' : `(facultatif, ${max} maximum)`;
+      if (ch.length >= min) fs.classList.remove('manque');
+      prix += g.choix.filter(c => l.options[gid].includes(c.nom)).reduce((s, c) => s + c.prix, 0);
+    }
+    $('p-qte').textContent = l.qte; $('p-prix').textContent = euro(prix * l.qte);
+  }
+  $('p-form').addEventListener('change', e => { if (e.target.name === 'format') en.l.format = e.target.value; majProduit(); });
+  $('p-form').addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (b) { en.l.qte = Math.min(20, Math.max(1, en.l.qte + +b.dataset.q)); majProduit(); } });
+  $('p-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const { a, l, index } = en;
+    const manque = a.options.filter(g => MENU.groupes[g].min > l.options[g].length);
+    if (manque.length) {
+      manque.forEach(g => $('p-form').querySelector(`[data-g="${g}"]`).classList.add('manque'));
+      const fs = $('p-form').querySelector('.manque'); fs.querySelector('small').textContent = 'à choisir'; fs.scrollIntoView({ block: 'center' }); fs.querySelector('input').focus({ preventScroll: true });
+      return;
+    }
+    if (index >= 0) panier[index] = l; else ajouter(l);
+    majPanier(); $('produit').close(); if (index >= 0 && !large.matches) ouvrirPanier();
+  });
+
+  /* ---------- Vitrine d'accueil : les plats mis en avant ---------- */
+  const UNE = ['chicken', 'tacos', 'kebab', 'le-tremblay', 'assiette'].map(id => { const a = MENU.articles[id]; return { a, f: a.formats[0], nom: a.nom }; });
+  $('vitrine').innerHTML = `${UNE.map((u, i) => `<img src="img/hero-${u.a.img}.webp" alt="${esc(u.nom)}" ${i ? '' : 'fetchpriority="high"'}>`).join('')}
+    <button type="button" id="v-choisir"><span id="v-nom"></span><b id="v-prix"></b><i>Choisir</i></button>`;
+  $('vignettes').innerHTML = UNE.map((u, i) => `<button type="button" data-v="${i}"><img src="img/mini-${u.a.img}.webp" alt=""><span>${esc(u.nom)}</span></button>`).join('');
+  let une = 0, tours = 0;
+  function montrer(i) {
+    une = i; const u = UNE[i];
+    $('vitrine').querySelectorAll('img').forEach((x, k) => { x.classList.toggle('actif', k === i); x.ariaHidden = k !== i; });
+    $('vignettes').querySelectorAll('button').forEach((x, k) => x.setAttribute('aria-pressed', k === i));
+    $('v-nom').textContent = u.nom + (u.a.formats.length > 1 ? ', dès' : ''); $('v-prix').textContent = euro(u.f.prix);
+  }
+  montrer(0);
+  // Un seul tour automatique, arrêté dès que le visiteur touche à la vitrine.
+  const defile = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : setInterval(() => { if (document.querySelector('dialog[open]')) return; montrer((une + 1) % UNE.length); if (++tours >= UNE.length) clearInterval(defile); }, 4500);
+  for (const e of ['pointerenter', 'focusin', 'click']) for (const z of ['vitrine', 'vignettes']) $(z).addEventListener(e, () => clearInterval(defile));
+  $('vignettes').addEventListener('click', e => { const b = e.target.closest('button'); if (b) montrer(+b.dataset.v); });
+  $('v-choisir').onclick = () => ouvrirProduit(UNE[une].a, UNE[une].f.id);
+
+  /* ---------- Panier et commande ---------- */
+  function ajouter(l) {
+    const k = x => JSON.stringify([x.id, x.format, x.options]), d = panier.find(x => k(x) === k(l) && x.qte + l.qte <= 20);
+    if (d) d.qte += l.qte; else panier.push(l);
+    majPanier();
+  }
+  function majPanier() {
+    ecrire('panier', panier);
+    const n = nombre(), t = total();
+    $('nb').textContent = n; $('barre').hidden = !n;
+    $('barre').innerHTML = `<span>Voir le panier (${n})</span><span>${euro(t)}</span>`;
+    $('commande').hidden = !n;
+    const lignes = panier.map((l, i) => { const c = MENU.calculer(l); return `<div class="ligne"><div><strong>${esc(c.nom)}</strong><b>${euro(c.total)}</b></div>${c.details.length ? `<p>${c.details.map(esc).join('<br>')}</p>` : ''}
+      <div><span>${MENU.articles[l.id].options.length ? `<button type="button" class="lien" data-modif="${i}">Modifier</button>` : ''}<button type="button" class="lien" data-retirer="${i}">Retirer</button></span>
+      <div class="qte"><button type="button" data-i="${i}" data-q="-1" aria-label="Un de moins">−</button><output>${l.qte}</output><button type="button" data-i="${i}" data-q="1" aria-label="Un de plus">+</button></div></div></div>`; }).join('');
+    const somme = `<p class="total"><span>Total</span><span>${euro(t)}</span></p>`;
+    $('lignes').innerHTML = n ? lignes + somme : '<div class="vide"><p>Votre panier est vide.</p><button type="button" class="btn noir" data-fermer>Voir la carte</button></div>';
+    $('resume').innerHTML = `<h2>Votre commande</h2>${n ? `<div class="defile">${lignes}</div>${somme}<button type="button" class="btn jaune large" data-finir>Finaliser la commande</button>` : '<p class="creux">Votre panier est vide. Choisissez un plat pour commencer.</p>'}`;
+    majValider();
+  }
+  const choisi = n => document.querySelector(`input[name="${n}"]:checked`).value;
+  const majValider = () => { $('valider').textContent = (choisi('paiement') === 'ligne' ? 'Payer ' : 'Commander et payer au comptoir : ') + euro(total()); $('bloc-heure').hidden = choisi('quand') !== 'heure'; };
+  const ouvrirPanier = () => { if (!$('panier').open) $('panier').showModal(); };
+  $('ouvrir-panier').onclick = $('barre').onclick = ouvrirPanier;
+  for (const zone of ['lignes', 'resume']) $(zone).addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if ('finir' in b.dataset) return ouvrirPanier();
+    if (b.dataset.modif) { const i = +b.dataset.modif; $('panier').close(); return ouvrirProduit(MENU.articles[panier[i].id], null, i); }
+    if (b.dataset.retirer) panier.splice(+b.dataset.retirer, 1);
+    else if (b.dataset.q) { const l = panier[+b.dataset.i]; l.qte = Math.min(20, l.qte + +b.dataset.q); if (l.qte < 1) panier.splice(+b.dataset.i, 1); }
+    else return;
+    majPanier();
+  });
+  const champs = ['nom', 'telephone', 'note'], brouillon = lire('client', {});
+  champs.forEach(k => { $(k).value = brouillon[k] || ''; });
+  $('commande').addEventListener('input', () => { ecrire('client', Object.fromEntries(champs.map(k => [k, $(k).value]))); majValider(); });
+
+  const refuser = (m, champ) => { $('erreur').textContent = m; $('erreur').hidden = false; if (champ) $(champ).focus(); else $('erreur').scrollIntoView({ block: 'center' }); };
+  $('commande').addEventListener('submit', async e => {
+    e.preventDefault(); $('erreur').hidden = true;
+    const heure = choisi('quand') === 'heure' ? $('heure').value : '';
+    if (choisi('quand') === 'heure' && !heure) return refuser('Indiquez une heure de retrait.', 'heure');
+    if ($('nom').value.trim().length < 2) return refuser('Indiquez votre nom.', 'nom');
+    if (!/^(?:\+33|0033|0)[1-9]\d{8}$/.test($('telephone').value.replace(/[\s.-]/g, ''))) return refuser('Indiquez un numéro de téléphone français valide.', 'telephone');
+    const corps = { lignes: panier, mode: choisi('mode'), paiement: choisi('paiement'), heure, nom: $('nom').value, telephone: $('telephone').value, note: $('note').value };
+    if (SITE.demo) return fini({ demo: true, total: total(), heure, mode: corps.mode, ligne: corps.paiement === 'ligne' });
+    $('valider').disabled = true;
+    try {
+      const r = await fetch('/api/commandes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) });
+      const j = await r.json();
+      if (!r.ok) return refuser(j.erreur);
+      if (j.paiement) { location.href = j.paiement; return; }
+      history.replaceState(null, '', '/?commande=' + j.id); fini(j); suivre(j.id);
+    } catch { refuser('Connexion impossible. Vérifiez votre réseau avant de réessayer.'); }
+    finally { $('valider').disabled = false; }
+  });
+
+  /* ---------- Suivi ---------- */
+  const ETAPES = [['nouvelle', 'Commande reçue'], ['preparation', 'En préparation'], ['prete', 'Prête'], ['terminee', 'Remise']];
+  function fini(c) {
+    if (c.demo || c.numero) { panier = []; $('note').value = ''; ecrire('client', { nom: $('nom').value, telephone: $('telephone').value }); majPanier(); }
+    if ($('panier').open) $('panier').close();
+    $('s-etapes').innerHTML = '';
+    if (c.demo) {
+      $('s-titre').textContent = 'Démonstration terminée';
+      $('s-texte').textContent = `Aucune commande n’a été envoyée et rien n’a été débité. Sur le vrai site, ${c.ligne ? `le client serait maintenant sur la page de paiement Stripe pour régler ${euro(c.total)}` : `la commande de ${euro(c.total)} s’afficherait maintenant en cuisine`}.`;
+    } else if (c.statut === 'attente' || c.statut === 'echec') {
+      $('s-titre').textContent = 'Paiement non confirmé'; $('s-texte').textContent = 'Nous attendons la confirmation de votre paiement. Cette page se met à jour toute seule.';
+    } else if (c.statut === 'annulee') {
+      $('s-titre').textContent = `Commande n° ${c.numero} annulée`; $('s-texte').textContent = 'Contactez le restaurant pour plus d’informations.';
+    } else {
+      const i = ETAPES.findIndex(x => x[0] === c.statut);
+      $('s-titre').textContent = `Commande n° ${c.numero}`;
+      $('s-texte').textContent = `${c.paye ? 'Payée' : 'À régler au comptoir'} : ${euro(c.total)}. ${c.heure ? `Retrait prévu à ${c.heure}.` : `Comptez environ ${SITE.delaiMinutes} minutes.`}`;
+      $('s-etapes').innerHTML = ETAPES.map((x, j) => `<li class="${j <= i ? 'fait' : ''}">${x[1]}</li>`).join('');
+    }
+    if (!$('suivi').open) $('suivi').showModal();
+  }
+  let minuteur;
+  async function suivre(id) {
+    clearTimeout(minuteur);
+    try {
+      const r = await fetch('/api/commandes/' + encodeURIComponent(id)); if (r.status === 404) return;
+      const c = await r.json(); if (r.ok) { fini(c); if (['terminee', 'annulee'].includes(c.statut)) return; }
+    } catch {}
+    minuteur = setTimeout(() => suivre(id), 10000);
+  }
+  $('suivi').addEventListener('close', () => { clearTimeout(minuteur); if (!SITE.demo) history.replaceState(null, '', '/'); });
+
+  /* ---------- Informations ---------- */
+  const vide = SITE.demo ? 'À compléter' : '';
+  document.querySelectorAll('[data-nom]').forEach(x => x.textContent = SITE.nom);
+  
+  const [rue, ville = ''] = (SITE.adresse || '').split(/,\s*(?=\d{5})/);
+  $('adresse').textContent = SITE.adresse ? rue + '\n' + ville : 'Adresse à compléter';
+  $('bref-adresse').textContent = rue; $('bref-ville').textContent = ville;
+  $('bref-delai').textContent = `Préparation en ${SITE.delaiMinutes} minutes environ`;
+  $('bref-paiement').textContent = SITE.carte ? 'Carte en ligne ou au comptoir' : 'Au comptoir';
+  $('pied-adresse').textContent = SITE.adresse;
+  const dest = encodeURIComponent(SITE.adresse || '');
+  document.querySelectorAll('[data-itineraire]').forEach(x => { x.href = 'https://www.google.com/maps/dir/?api=1&destination=' + dest; x.target = '_blank'; x.rel = 'noopener'; });
+  Object.assign($('waze'), { href: 'https://waze.com/ul?navigate=yes&q=' + dest, target: '_blank', rel: 'noopener' });
+  $('contact').innerHTML = [SITE.telephone && `<a href="tel:${esc(SITE.telephone.replace(/\s/g, ''))}">${esc(SITE.telephone)}</a>`, SITE.email && `<a href="mailto:${esc(SITE.email)}">${esc(SITE.email)}</a>`].filter(Boolean).join('<br>') || (vide && 'Téléphone à compléter');
+  const h = Object.entries(SITE.horaires || {});
+  const plage = p => p.length ? p.map(x => esc(x.join(' à '))).join(', ') : 'Fermé';
+  const memes = h.length === 7 && h.every(x => JSON.stringify(x[1]) === JSON.stringify(h[0][1]));
+  $('horaires').innerHTML = h.some(x => x[1].length) ? (memes ? [['tous les jours', h[0][1]]] : h).map(([d, p]) => `<p><span>${esc(d[0].toUpperCase() + d.slice(1))}</span><span>${plage(p)}</span></p>`).join('') : (vide ? 'Horaires à compléter' : 'Contactez le restaurant.');
+  // Ouvert ou fermé en ce moment, à l'heure de Paris.
+  function statut() {
+    if (!h.some(x => x[1].length)) return;
+    const t = Object.fromEntries(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value]));
+    const la = `${t.hour}:${t.minute}`, i = h.findIndex(x => x[0] === t.weekday), jour = h[i]?.[1] || [], veille = h[(i + 6) % 7]?.[1] || [];
+    const en = jour.find(([a, b]) => b > a ? la >= a && la < b : la >= a) || veille.find(([a, b]) => b <= a && la < b), suivant = jour.find(([a]) => a > la);
+    $('statut').hidden = false; $('statut').className = en ? 'ouvert' : 'ferme';
+    $('statut').textContent = en ? `Ouvert jusqu’à ${en[1]}` : suivant ? `Fermé, ouvre à ${suivant[0]}` : 'Fermé pour aujourd’hui';
+  }
+  statut(); setInterval(statut, 60000);
+  $('l-liste').innerHTML = [['Société', 'societe'], ['SIRET', 'siret'], ['Siège', 'siege'], ['Responsable de la publication', 'responsable'], ['Hébergeur', 'hebergeur'], ['Médiateur de la consommation', 'mediateur']]
+    .map(([t, k]) => `<dt>${t}</dt><dd>${esc(SITE.mentions?.[k] || 'À compléter')}</dd>`).join('');
+  $('ouvrir-mentions').onclick = () => $('mentions').showModal();
+  if (SITE.demo) { $('etat').textContent = 'Version de démonstration : aucune commande n’est envoyée.'; $('etat').hidden = false; }
+  else if (!SITE.ouvert) { $('etat').textContent = 'Les commandes en ligne sont momentanément fermées.'; $('etat').hidden = false; }
+  if (SITE.carte || SITE.demo) $('p-ligne').checked = true; else $('opt-ligne').hidden = true;
+
+  document.addEventListener('click', e => { if (e.target.closest('[data-fermer]')) e.target.closest('dialog').close(); else if (e.target.nodeName === 'DIALOG') e.target.close(); });
+  majPanier();
+  if (!SITE.demo) {
+    const q = new URLSearchParams(location.search);
+    if (q.get('commande')) suivre(q.get('commande'));
+    if (q.get('annule')) { history.replaceState(null, '', '/'); if (nombre()) { ouvrirPanier(); refuser('Paiement annulé. Votre panier est conservé.'); } }
+  }
+}
