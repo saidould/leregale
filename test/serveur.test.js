@@ -252,7 +252,8 @@ test('référencement : pages par plat, plan du site, robots', async () => {
   const P = require('../pages.js'), titres = new Set();
   for (const u of Object.keys(P.PAGES)) {
     const [s, t] = await lire(u); assert.equal(s, 200); assert.doesNotMatch(t, /undefined|NaN|\[object/); assert.match(t, /95100 Argenteuil/);
-    assert.ok(t.includes(`rel="canonical" href="`) && t.includes(u + '">')); titres.add(t.match(/<title>(.*?)</)[1]);
+    assert.ok(t.includes(`rel="canonical" href="`) && t.includes(u + '">')); { const [, m] = JSON.parse(t.match(/ld\+json">(.*?)<\/script>/)[1]), l = m.hasMenuSection.flatMap(x => x.hasMenuItem); assert.ok(l.length && l.every(x => x.name && x.offers.every(o => +o.price > 0))); }
+    titres.add(t.match(/<title>(.*?)</)[1]);
   }
   assert.equal(titres.size, Object.keys(P.PAGES).length); assert.match((await lire('/pizzas-argenteuil'))[1], /Margherita/); assert.match((await lire('/tacos-argenteuil'))[1], /Tenders/);
   const plan = (await lire('/sitemap.xml'))[1]; assert.equal(plan.match(/<loc>/g).length, titres.size + 1);

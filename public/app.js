@@ -23,7 +23,7 @@
   const min = a => Math.min(...a.formats.map(f => f.prix));
   const ou = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' ou ' + l.at(-1) : l[0];
   const fiche = a => { const n = a.formats.length, une = n === 1, varie = a.formats.some(f => f.prix !== a.formats[0].prix); return `<article id="${a.id === 'tacos' ? 'tacos-menu' : a.id}" class="${a.epuise ? 'epuise' : ''}">
-    <img src="img/${a.img}.webp" alt="" width="960" height="720" loading="lazy">
+    <img src="img/${a.img}.webp" alt="${esc(a.nom)}" width="960" height="720" loading="lazy">
     <div><h3>${esc(a.nom)}</h3><p>${esc(une ? a.formats[0].desc : ou(a.formats.map(f => f.nom)))}</p>
     <div class="prix"><b>${varie ? '<small>dès</small> ' : ''}${euro(min(a))}</b>${a.epuise ? '<span class="fin">Épuisé</span>' : `<button type="button" class="btn jaune" data-id="${a.id}" data-format="${a.formats[0].id}" aria-label="${a.options.length || !une ? 'Choisir' : 'Ajouter'} ${esc(a.nom)}">${a.options.length || !une ? 'Choisir' : 'Ajouter'}</button>`}</div></div></article>`; };
   const pizza = a => `<div class="pizza ${a.epuise ? 'epuise' : ''}" id="plat-${a.id}"><h4>${esc(a.nom)}</h4><p>${esc(a.formats[0].desc)}</p><div>${a.epuise ? '<span class="fin">Épuisé</span>' : a.formats.map(f =>

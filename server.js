@@ -137,7 +137,7 @@ function pageAccueil() {
   const EN = { lundi: 'Monday', mardi: 'Tuesday', mercredi: 'Wednesday', jeudi: 'Thursday', vendredi: 'Friday', samedi: 'Saturday', dimanche: 'Sunday' };
   const heures = Object.entries(config.horaires).flatMap(([j, p]) => p.map(([opens, closes]) => ({ '@type': 'OpeningHoursSpecification', dayOfWeek: EN[j], opens, closes })));
   const fiche = { '@context': 'https://schema.org', '@type': 'FastFoodRestaurant', name: config.nom, url: SITE + '/', image: SITE + '/partage.jpg', menu: SITE + '/#la-carte',
-    servesCuisine: ['Burgers', 'Kebab', 'Tacos', 'Pizza'], address: { '@type': 'PostalAddress', streetAddress: rue, postalCode: cp, addressLocality: ville, addressCountry: 'FR' },
+    servesCuisine: ['Burgers', 'Kebab', 'Tacos', 'Pizza'], currenciesAccepted: 'EUR', paymentAccepted: config.moyens.map(m => G.MOYENS[m]).join(', '), hasMenu: Object.keys(P.PAGES).map(u => SITE + u), address: { '@type': 'PostalAddress', streetAddress: rue, postalCode: cp, addressLocality: ville, addressCountry: 'FR' },
     ...(config.telephone && { telephone: config.telephone }), ...(heures.length && { openingHoursSpecification: heures }) };
   const titre = h(`${config.nom}${ville ? ' à ' + ville : ''} : burgers, tacos, pizzas à commander en ligne`);
   const seo = `${E.MODE_TEST ? '<meta name="robots" content="noindex">' : ''}<link rel="canonical" href="${h(SITE)}/"><meta property="og:type" content="website"><meta property="og:locale" content="fr_FR"><meta property="og:title" content="${titre}"><meta property="og:url" content="${h(SITE)}/"><meta property="og:image" content="${h(SITE)}/partage.jpg"><meta name="twitter:card" content="summary_large_image">
