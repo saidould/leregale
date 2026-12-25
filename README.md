@@ -36,6 +36,10 @@ Les comptes clients sont facultatifs : e-mail et mot de passe (haché), ou Googl
 3. URI de redirection autorisée : `SITE_URL` suivi de `/api/google/retour` (exemple : `https://leregale.fr/api/google/retour`).
 4. Mettre `GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET` dans les variables de l'hébergeur. Sans eux, le bouton est caché.
 
+### Installer sur un VPS (IONOS, OVH...)
+
+Serveur Ubuntu 24.04 seul, sans Plesk. `hebergement/installe-leregale.sh` installe tout (Node.js, HTTPS, pare-feu, sauvegarde de nuit) et sert aussi aux mises à jour. Réglages : `/etc/leregale.env`. Données : `/var/lib/leregale`. Ouverture aux clients : ajouter `--ouvrir`.
+
 ## Prise de commande et tickets
 
 - http://localhost:3000/commande (mot de passe cuisine) : commandes au comptoir ou par téléphone, envoyées en cuisine.
