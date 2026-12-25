@@ -9,7 +9,7 @@ body{margin:0;background:var(--blanc);color:var(--noir);font:17px/1.5 Barlow,Ari
 h1,h2,h3,.logo{font-family:Anton,Impact,sans-serif;font-weight:400;line-height:1.08;margin:0;text-wrap:balance}
 h1{font-size:clamp(36px,5vw,60px)}h2{font-size:clamp(34px,4.4vw,52px)}h3{font-size:25px}
 p{margin:0}img{max-width:100%;display:block}
-button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}
+button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
 :focus-visible{outline:3px solid #1259c3;outline-offset:2px}
 [hidden]{display:none!important}
 
@@ -117,7 +117,7 @@ legend{font-weight:700;font-size:18px;padding:0;margin-bottom:8px}legend small{f
 .vide{padding:40px 0;text-align:center}.vide .btn{margin-top:18px}
 #commande{padding-bottom:28px}
 .champ{display:block;font-weight:700;margin-top:18px}
-.champ input,.champ textarea{display:block;width:100%;min-height:48px;margin-top:6px;padding:10px 12px;border:2px solid #8b8274;border-radius:8px;background:#fff;font-weight:400}
+.champ input,.champ select,.champ textarea{display:block;width:100%;min-height:48px;margin-top:6px;padding:10px 12px;border:2px solid #8b8274;border-radius:8px;background:#fff;font-weight:400}
 #valider{margin-top:22px}.petit{font-size:15px;color:var(--gris);margin-top:12px}
 #suivi>p{padding-top:20px;font-size:18px}#s-etapes{margin:16px 0 26px;padding-left:46px}#s-etapes li{padding:4px 0;color:var(--gris)}#s-etapes .fait{color:var(--noir);font-weight:700}
 #mentions{padding-bottom:26px}dl{margin:18px 0 0}dt{font-weight:700}dd{margin:0 0 8px}

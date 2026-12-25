@@ -259,3 +259,13 @@ test('référencement : pages par plat, plan du site, robots', async () => {
   const plan = (await lire('/sitemap.xml'))[1]; assert.equal(plan.match(/<loc>/g).length, titres.size + 1);
   assert.match((await lire('/robots.txt'))[1], /Sitemap: http/); assert.match((await lire('/'))[1], /href="\/pizzas-argenteuil"/); assert.equal((await lire('/pizzas-paris'))[0], 404);
 });
+
+test('heure de retrait : le soir, on peut commander pour le lendemain', () => {
+  S.config.horaires = Object.fromEntries(['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'].map(d => [d, [['11:00', '23:00']]]));
+  try {
+    const c = x => S.creerCommande(cmd(x), { date: '2026-12-31', jour: 4, minutes: 1430 });
+    assert.equal(c({ heure: '15:30', jour: '2027-01-01' }).heure, '15:30, le 01/01'); // 23:50, moins de 12 h après l'heure choisie
+    assert.throws(() => c({ heure: '15:30', jour: '2026-12-31' }), /au moins/); assert.throws(() => c({ heure: '09:00', jour: '2027-01-01' }), /fermé/);
+    for (const jour of ['2027-01-02', '2026-12-30', 'x', {}]) assert.throws(() => c({ heure: '15:30', jour }), /à nouveau/);
+  } finally { S.config.horaires = {}; }
+});

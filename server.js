@@ -73,8 +73,10 @@ function creerCommande(b, now = maintenant(), equipe = false) {
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.heure)) throw new Refus('Heure de retrait invalide.');
     heure = b.heure; let m = min(heure);
     // Une heure passée de plus de 12 h est comprise comme « après minuit ».
-    const demain = m < now.minutes && now.minutes - m > 720;
+    if (b.jour && now.date && ![now.date, G.plusJours(now.date, 1)].includes(b.jour)) throw new Refus('Choisissez à nouveau l’heure de retrait.', 409);
+    const demain = b.jour && now.date ? b.jour !== now.date : m < now.minutes && now.minutes - m > 720;
     if (!equipe && !demain && m < now.minutes + config.delaiMinutes) throw new Refus(`Choisissez une heure dans au moins ${config.delaiMinutes} minutes.`);
+    if (demain && now.date) heure += `, le ${G.plusJours(now.date, 1).slice(5).split('-').reverse().join('/')}`; // visible en cuisine et sur le ticket
     quand = { date: demain && now.date ? G.plusJours(now.date, 1) : now.date, jour: demain ? (now.jour + 1) % 7 : now.jour, minutes: m };
   }
   if (!equipe && config.fermetures.includes(quand.date)) throw new Refus('Le restaurant est exceptionnellement fermé ce jour-là.', 409);

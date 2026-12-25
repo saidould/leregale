@@ -163,7 +163,22 @@
   const choisi = n => document.querySelector(`input[name="${n}"]:checked`).value;
   const majValider = () => { $('valider').textContent = (choisi('paiement') === 'ligne' ? 'Payer ' : 'Commander et payer au comptoir : ') + euro(total()); $('bloc-heure').hidden = choisi('quand') !== 'heure';
     const r = choisi('paiement') === 'resto'; $('info-resto').hidden = !r; if (r) $('info-resto').textContent = total() > 2500 ? `Les cartes resto sont limitées à 25 € par jour : il restera au moins ${euro(total() - 2500)} à payer autrement au comptoir.` : 'Présentez votre carte resto au comptoir. Limite : 25 € par jour.'; };
-  const ouvrirPanier = () => { if (!$('panier').open) $('panier').showModal(); };
+  // Heures de retrait possibles aujourd'hui et demain, à l'heure de Paris, tous les quarts d'heure.
+  function majHeures() {
+    const jours = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'], H = SITE.horaires || {}, libre = !Object.values(H).some(x => x.length);
+    const t = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value]));
+    const m = x => +x.slice(0, 2) * 60 + +x.slice(3), ici = +t.hour * 60 + +t.minute, date = d => new Date(Date.UTC(t.year, t.month - 1, +t.day + d));
+    const ouvert = (d, n) => { const j = date(d).getUTCDay(), p = i => H[jours[(i + 7) % 7]] || [];
+      return !SITE.fermetures?.includes(date(d).toISOString().slice(0, 10)) && (libre || p(j).some(([a, b]) => m(b) > m(a) ? n >= m(a) && n < m(b) : n >= m(a)) || p(j - 1).some(([a, b]) => m(b) <= m(a) && n < m(b))); };
+    const avant = $('heure').value, delai = SITE.delaiMinutes;
+    $('heure').innerHTML = ['Aujourd’hui', 'Demain'].map((nom, d) => { let o = '';
+      for (let n = 0; n < 1440; n += 15) if ((d || n > ici + delai) && ouvert(d, n) && (n < delai || ouvert(d, n - delai))) { const x = `${String(n / 60 | 0).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`; o += `<option value="${date(d).toISOString().slice(0, 10)} ${x}">${nom} à ${x}</option>`; }
+      return o && `<optgroup label="${nom}">${o}</optgroup>`; }).join('');
+    if ([...$('heure').options].some(o => o.value === avant)) $('heure').value = avant;
+    const vite = document.querySelector('input[name="quand"]:not(#q-heure)'), en = ouvert(0, ici);
+    vite.disabled = !en; vite.parentElement.hidden = !en; if (!en) $('q-heure').checked = true; // fermé : on commande pour plus tard
+  }
+  const ouvrirPanier = () => { majHeures(); majValider(); if (!$('panier').open) $('panier').showModal(); };
   $('ouvrir-panier').onclick = $('barre').onclick = ouvrirPanier;
   for (const zone of ['lignes', 'resume']) $(zone).addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -181,11 +196,11 @@
   const refuser = (m, champ) => { $('erreur').textContent = m; $('erreur').hidden = false; if (champ) $(champ).focus(); else $('erreur').scrollIntoView({ block: 'center' }); };
   $('commande').addEventListener('submit', async e => {
     e.preventDefault(); $('erreur').hidden = true;
-    const heure = choisi('quand') === 'heure' ? $('heure').value : '';
-    if (choisi('quand') === 'heure' && !heure) return refuser('Indiquez une heure de retrait.', 'heure');
+    const heure = choisi('quand') === 'heure' ? $('heure').value.slice(11) : '';
+    if (choisi('quand') === 'heure' && !heure) return refuser('Aucune heure de retrait n’est disponible aujourd’hui ni demain.', 'heure');
     if ($('nom').value.trim().length < 2) return refuser('Indiquez votre nom.', 'nom');
     if (!/^(?:\+33|0033|0)[1-9]\d{8}$/.test($('telephone').value.replace(/[\s.-]/g, ''))) return refuser('Indiquez un numéro de téléphone français valide.', 'telephone');
-    const corps = { jeton: jeton || undefined, utiliserPoints: !!compte && $('utiliser').checked && calcul().pointsUtilises > 0, lignes: panier, totalAffiche: total(), mode: choisi('mode'), ...(choisi('paiement') === 'ligne' ? { paiement: 'ligne' } : { paiement: 'comptoir', moyen: choisi('paiement') }), heure, nom: $('nom').value, telephone: $('telephone').value, note: $('note').value };
+    const corps = { jeton: jeton || undefined, utiliserPoints: !!compte && $('utiliser').checked && calcul().pointsUtilises > 0, lignes: panier, totalAffiche: total(), mode: choisi('mode'), ...(choisi('paiement') === 'ligne' ? { paiement: 'ligne' } : { paiement: 'comptoir', moyen: choisi('paiement') }), heure, ...(heure && { jour: $('heure').value.slice(0, 10) }), nom: $('nom').value, telephone: $('telephone').value, note: $('note').value };
     if (SITE.demo) return fini({ demo: true, total: total(), heure, mode: corps.mode, ligne: corps.paiement === 'ligne' });
     $('valider').disabled = true;
     try {
