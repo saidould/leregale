@@ -144,7 +144,10 @@ test('gestion : horaires et fermeture exceptionnelle', async () => {
   assert.equal((await agir({ action: 'reglages', horaires, moyens: ['cb', 'especes'], delaiMinutes: 30, fermetures: ['2027-05-01'] })).status, 200);
   const a = (date, jour) => S.creerCommande(cmd(), { date, jour, minutes: 720 });
   try { assert.throws(() => a('2027-05-01', 6), /exceptionnellement/); assert.equal(a('2027-05-02', 0).statut, 'nouvelle'); assert.match(await (await fetch(base + '/mode.js')).text(), /"delaiMinutes":30/); }
-  finally { S.config.horaires = {}; S.config.fermetures = []; }
+  finally { // ouvert jour et nuit pour la suite : les tests passent à toute heure
+    const toujours = Object.fromEntries(j.map(x => [x, [['00:00', '12:00'], ['12:00', '00:00']]]));
+    assert.equal((await agir({ action: 'reglages', horaires: toujours, moyens: ['cb', 'resto', 'especes'], delaiMinutes: 20, fermetures: [] })).status, 200);
+  }
 });
 test('gestion : ventes à l’heure de Paris, sans les annulées ni les impayées', () => {
   const l = (creee, total, x) => ({ numero: 1, creee, total, statut: 'terminee', mode: 'emporter', lignes: [{ nom: 'Kebab', qte: 2, total }], ...x });
@@ -243,4 +246,15 @@ test('paiement au comptoir : moyens acceptés, choix enregistré', async () => {
   } finally { S.config.moyens = garde; }
   const G = require('../gestion.js'), b = { horaires: Object.fromEntries(['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'].map(d => [d, [['11:00', '23:00']]])), delaiMinutes: 20, fermetures: [] };
   assert.deepEqual(G.reglages({ ...b, moyens: ['resto', 'x', 'cb'] }).moyens, ['cb', 'resto']); assert.throws(() => G.reglages({ ...b, moyens: [] }));
+});
+test('référencement : pages par plat, plan du site, robots', async () => {
+  const lire = async u => { const r = await fetch(base + u); return [r.status, await r.text()]; };
+  const P = require('../pages.js'), titres = new Set();
+  for (const u of Object.keys(P.PAGES)) {
+    const [s, t] = await lire(u); assert.equal(s, 200); assert.doesNotMatch(t, /undefined|NaN|\[object/); assert.match(t, /95100 Argenteuil/);
+    assert.ok(t.includes(`rel="canonical" href="`) && t.includes(u + '">')); titres.add(t.match(/<title>(.*?)</)[1]);
+  }
+  assert.equal(titres.size, Object.keys(P.PAGES).length); assert.match((await lire('/pizzas-argenteuil'))[1], /Margherita/); assert.match((await lire('/tacos-argenteuil'))[1], /Tenders/);
+  const plan = (await lire('/sitemap.xml'))[1]; assert.equal(plan.match(/<loc>/g).length, titres.size + 1);
+  assert.match((await lire('/robots.txt'))[1], /Sitemap: http/); assert.match((await lire('/'))[1], /href="\/pizzas-argenteuil"/); assert.equal((await lire('/pizzas-paris'))[0], 404);
 });

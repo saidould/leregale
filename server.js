@@ -1,7 +1,7 @@
 'use strict';
 // Serveur du site : fichiers, commandes, paiement Stripe, écran cuisine. Aucune dépendance.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
-const MENU = require('./public/menu.js'), G = require('./gestion.js'), F = require('./comptes.js');
+const MENU = require('./public/menu.js'), G = require('./gestion.js'), F = require('./comptes.js'), P = require('./pages.js');
 try { process.loadEnvFile(path.join(__dirname, '.env')); } catch {}
 
 const E = process.env;
@@ -142,7 +142,7 @@ function pageAccueil() {
   const titre = h(`${config.nom}${ville ? ' à ' + ville : ''} : burgers, tacos, pizzas à commander en ligne`);
   const seo = `${E.MODE_TEST ? '<meta name="robots" content="noindex">' : ''}<link rel="canonical" href="${h(SITE)}/"><meta property="og:type" content="website"><meta property="og:locale" content="fr_FR"><meta property="og:title" content="${titre}"><meta property="og:url" content="${h(SITE)}/"><meta property="og:image" content="${h(SITE)}/partage.jpg"><meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">${JSON.stringify(fiche).replace(/</g, '\\u003c')}</script>`;
-  return fs.readFileSync(path.join(PUB, 'index.html'), 'utf8').replace(/<title>.*?<\/title>/, () => `<title>${titre}</title>`).replace('<!--SEO-->', () => seo);
+  return fs.readFileSync(path.join(PUB, 'index.html'), 'utf8').replace(/<title>.*?<\/title>/, () => `<title>${titre}</title>`).replace('<!--SEO-->', () => seo).replace('<!--PAGES-->', () => P.liens());
 }
 
 // Paiements abandonnés : la page Stripe expire après 31 minutes, les points utilisés reviennent alors sur le compte.
@@ -343,6 +343,8 @@ async function traiter(req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') throw new Refus('Méthode non autorisée.', 405);
   let nom; try { nom = decodeURIComponent(chemin); } catch { throw new Refus('Adresse invalide.'); }
   if (nom === '/' || nom === '/index.html') { res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' }); return res.end(pageAccueil()); }
+  if (Object.hasOwn(P.PAGES, nom)) { res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' }); return res.end(P.page(nom, { config, MENU, site: SITE, test: !!E.MODE_TEST, pizzaOfferte: !!offresEnCours().pizza })); }
+  if (nom === '/robots.txt' || nom === '/sitemap.xml') { res.writeHead(200, { 'Content-Type': nom === '/robots.txt' ? 'text/plain; charset=utf-8' : 'application/xml; charset=utf-8' }); return res.end(nom === '/robots.txt' ? P.robots(SITE) : P.plan(SITE)); }
   const f = path.join(PUB, nom);
   if (!f.startsWith(PUB + path.sep) || !TYPES[path.extname(f)] || !fs.existsSync(f)) throw new Refus('Page introuvable.', 404);
   res.setHeader('Cache-Control', /\.(webp|woff2|jpg|svg)$/.test(f) ? 'public, max-age=604800' : 'no-cache');
