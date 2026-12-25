@@ -19,6 +19,7 @@ dialog{border:0;border-radius:14px;padding:22px;width:min(720px,calc(100vw - 24p
 <div class="ch"><div class="duo"><button class="btn" type="button" data-mode="emporter">À emporter</button><button class="btn" type="button" data-mode="place">Sur place</button></div>
 <div class="duo"><label>Nom<input id="nom" maxlength="60" placeholder="Facultatif"></label><label>Téléphone<input id="tel" type="tel" maxlength="20" placeholder="Facultatif"></label></div>
 <div id="fid" hidden><b id="fid-t"></b><label class="cx"><input type="checkbox" id="fid-u"> <span id="fid-l"></span></label></div>
+<label>Paiement<select id="moyen"><option value="">Non précisé</option></select></label>
 <div class="duo"><label>Pour quelle heure<input id="heure" type="time"></label><label>Papier<select id="papier"><option value="80">80 mm</option><option value="58">58 mm</option></select></label></div>
 <label>Remarque<input id="note" maxlength="200" placeholder="Sans oignon, table 4..."></label>
 <label class="cx"><input type="checkbox" id="t-client"> Imprimer le ticket client</label><label class="cx"><input type="checkbox" id="t-cuisine"> Imprimer le ticket cuisine</label></div>
@@ -27,7 +28,7 @@ dialog{border:0;border-radius:14px;padding:22px;width:min(720px,calc(100vw - 24p
 <script src="/mode.js"></script><script src="/menu.js"></script><script src="/ticket.js"></script>
 <script>{
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,m=>'&#'+m.charCodeAt(0)+';'),euro=c=>(c/100).toLocaleString('fr-FR',{style:'currency',currency:'EUR'});
-MENU.appliquer(SITE.modifs);let cat=MENU.categories[0].id,panier=[],mode='emporter',choix,derniere,client={};
+MENU.appliquer(SITE.modifs);for(const [k,n] of [['cb','Carte bleue'],['resto','Carte resto'],['especes','Espèces']])if(SITE.moyens.includes(k))$('moyen').add(new Option(n,k));let cat=MENU.categories[0].id,panier=[],mode='emporter',choix,derniere,client={};
 const liste=c=>c.articles.flatMap(a=>a.liste||[a]);
 function plats(){$('cat').innerHTML=MENU.categories.map(c=>`<button class="btn" data-cat="${c.id}" aria-pressed="${c.id===cat}">${esc(c.court||c.nom)}</button>`).join('');
 $('plats').innerHTML=liste(MENU.categories.find(c=>c.id===cat)).map(a=>`<button data-id="${a.id}" ${a.epuise?'disabled':''}><b>${esc(a.nom)}</b><span>${a.epuise?'Épuisé':(a.formats.length>1?'dès ':'')+euro(Math.min(...a.formats.map(f=>f.prix)))}</span></button>`).join('')}
@@ -54,8 +55,8 @@ for(const [i,k,v] of [['t-client','ticketClient','1'],['t-cuisine','ticketCuisin
 $('papier').value=TICKET.lu('papier','80');$('papier').onchange=()=>TICKET.garder('papier',$('papier').value);
 const types=()=>[$('t-client').checked&&'client',$('t-cuisine').checked&&'cuisine'].filter(Boolean);
 $('ok').onclick=e=>{if(e.target.closest('button'))TICKET.imprimer(derniere,types().length?types():['client'])};
-$('envoi').onclick=async()=>{$('err').hidden=true;$('envoi').disabled=true;try{const r=await fetch('/api/cuisine/commande',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lignes:panier,mode,nom:$('nom').value,telephone:$('tel').value,heure:$('heure').value,note:$('note').value,totalAffiche:total(),utiliserPoints:$('fid-u').checked})}),j=await r.json();if(!r.ok)throw new Error(j.erreur);
-derniere=j;panier=[];client={};$('fid-u').checked=false;for(const i of ['nom','tel','heure','note'])$(i).value='';$('ok').innerHTML=`Commande n° ${j.numero} envoyée en cuisine. <button class="btn" type="button">Réimprimer</button>`;$('ok').hidden=false;rendre();if(types().length)TICKET.imprimer(j,types())}
+$('envoi').onclick=async()=>{$('err').hidden=true;$('envoi').disabled=true;try{const r=await fetch('/api/cuisine/commande',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lignes:panier,mode,nom:$('nom').value,telephone:$('tel').value,heure:$('heure').value,note:$('note').value,moyen:$('moyen').value,totalAffiche:total(),utiliserPoints:$('fid-u').checked})}),j=await r.json();if(!r.ok)throw new Error(j.erreur);
+derniere=j;panier=[];client={};$('fid-u').checked=false;for(const i of ['nom','tel','heure','note','moyen'])$(i).value='';$('ok').innerHTML=`Commande n° ${j.numero} envoyée en cuisine. <button class="btn" type="button">Réimprimer</button>`;$('ok').hidden=false;rendre();if(types().length)TICKET.imprimer(j,types())}
 catch(e){$('err').textContent=e instanceof TypeError?'Connexion perdue. Vérifiez sur l’écran cuisine si la commande est arrivée avant de la renvoyer.':e.message;$('err').hidden=false;$('envoi').disabled=!panier.length}};
 plats();rendre()}
 </script></body></html>

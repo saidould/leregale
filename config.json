@@ -4,6 +4,7 @@
   "telephone": "01 30 25 05 85",
   "email": "",
   "delaiMinutes": 20,
+  "moyens": ["cb", "resto", "especes"],
   "horaires": {
     "lundi": [["11:00", "23:00"]],
     "mardi": [["11:00", "23:00"]],

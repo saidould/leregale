@@ -74,7 +74,8 @@
     <h2>Questions fréquentes</h2>
     <div>
       <details><summary>Puis-je choisir mon heure de retrait&nbsp;?</summary><p>Oui. Au moment de valider, choisissez « À une heure précise ». Sinon, la commande est préparée dès que possible.</p></details>
-      <details><summary>Le paiement en ligne est-il sécurisé&nbsp;?</summary><p>Oui. Vous payez sur la page de Stripe, un prestataire de paiement spécialisé. Le restaurant ne voit jamais votre numéro de carte.</p></details>
+      <details><summary>Acceptez-vous les cartes resto&nbsp;?</summary><p id="faq-resto"></p></details>
+      <details id="faq-ligne"><summary>Le paiement en ligne est-il sécurisé&nbsp;?</summary><p>Oui. Vous payez sur la page de Stripe, un prestataire de paiement spécialisé. Le restaurant ne voit jamais votre numéro de carte.</p></details>
       <details><summary>Où trouver les allergènes&nbsp;?</summary><p>La liste est disponible au restaurant. En cas d’allergie, renseignez-vous avant de commander.</p></details>
       <details><summary>Comment modifier ou annuler une commande&nbsp;?</summary><p>Contactez le restaurant au plus vite avec votre numéro de commande. Une fois la préparation commencée, ce n’est plus toujours possible.</p></details>
     </div>
@@ -110,8 +111,11 @@
       <div class="choix" id="bp-choix"><label><input type="checkbox" id="utiliser"><span id="bp-label"></span></label></div>
       <button type="button" class="btn contour2" id="bp-compte">Me connecter ou créer un compte</button></fieldset>
     <fieldset><legend>Paiement</legend><div class="choix">
-      <label id="opt-ligne"><input type="radio" name="paiement" id="p-ligne" value="ligne"><span>Carte en ligne</span></label>
-      <label><input type="radio" name="paiement" id="p-comptoir" value="comptoir" checked><span>Au comptoir</span></label></div></fieldset>
+      <label id="opt-ligne"><input type="radio" name="paiement" id="p-ligne" value="ligne"><span>Carte bleue en ligne</span></label>
+      <label><input type="radio" name="paiement" value="cb"><span>Carte bleue au comptoir</span></label>
+      <label><input type="radio" name="paiement" value="resto"><span>Carte resto au comptoir</span></label>
+      <label><input type="radio" name="paiement" value="especes"><span>Espèces au comptoir</span></label></div>
+      <p id="info-resto" class="petit" hidden></p></fieldset>
     <p id="erreur" class="erreur" role="alert" hidden></p>
     <button class="btn rouge large" id="valider"></button>
     <p class="petit">Votre nom et votre téléphone servent à préparer cette commande et, si vous avez un compte, à le gérer.</p>

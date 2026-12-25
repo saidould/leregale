@@ -67,6 +67,7 @@ function creerCommande(b, now = maintenant(), equipe = false) {
   if (!['emporter', 'place'].includes(b.mode)) throw new Refus('Choisissez à emporter ou sur place.');
   if (!['ligne', 'comptoir'].includes(b.paiement)) throw new Refus('Choisissez un moyen de paiement.');
   if (b.paiement === 'ligne' && !E.STRIPE_SECRET_KEY) throw new Refus('Le paiement en ligne n’est pas disponible.');
+  if (b.paiement === 'comptoir' && !(equipe && !b.moyen) && !config.moyens.includes(b.moyen)) throw new Refus('Choisissez un moyen de paiement.');
   let heure = '', quand = now;
   if (b.heure) {
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.heure)) throw new Refus('Heure de retrait invalide.');
@@ -85,7 +86,7 @@ function creerCommande(b, now = maintenant(), equipe = false) {
   const { brut, remises, total, pointsUtilises } = MENU.totaux(lignes, { ...offres, points: b.utiliserPoints === true ? client.points : 0 });
   if (b.paiement === 'ligne' && total < 50) throw new Refus('Pour ce montant, choisissez le paiement au comptoir.');
   if (Number.isInteger(b.totalAffiche) && b.totalAffiche !== total) throw new Refus('Les prix viennent de changer. Rechargez la page pour voir le nouveau total.', 409);
-  const c = { id: crypto.randomUUID(), numero: 0, creee: new Date().toISOString(), nom, telephone, note, mode: b.mode, heure, origine: equipe ? 'comptoir' : 'site', paiement: b.paiement, paye: false, statut: b.paiement === 'ligne' ? 'attente' : 'nouvelle', lignes, total, ...(remises.length && { brut, remises }), ...(client && { clientId: client.id, pointsUtilises }) };
+  const c = { id: crypto.randomUUID(), numero: 0, creee: new Date().toISOString(), nom, telephone, note, mode: b.mode, heure, origine: equipe ? 'comptoir' : 'site', paiement: b.paiement, ...(b.paiement === 'comptoir' && b.moyen && { moyen: G.MOYENS[b.moyen] }), paye: false, statut: b.paiement === 'ligne' ? 'attente' : 'nouvelle', lignes, total, ...(remises.length && { brut, remises }), ...(client && { clientId: client.id, pointsUtilises }) };
   if (client) { client.points -= pointsUtilises; client.vu = Date.now(); }
   if (c.statut === 'nouvelle') { c.numero = ++db.numero; G.sortirStock(db, c); }
   db.commandes.push(c); sauver();
@@ -206,7 +207,7 @@ function autoriser(req, res, zone, possibles) {
   res.setHeader('WWW-Authenticate', `Basic realm="${zone}", charset="UTF-8"`);
   throw new Refus('Mot de passe requis.', 401);
 }
-const publique = c => ({ id: c.id, numero: c.numero, statut: c.statut, total: c.total, paye: c.paye, heure: c.heure, mode: c.mode, points: c.pointsGagnes || 0 });
+const publique = c => ({ id: c.id, numero: c.numero, statut: c.statut, total: c.total, paye: c.paye, moyen: c.moyen, heure: c.heure, mode: c.mode, points: c.pointsGagnes || 0 });
 
 async function traiter(req, res) {
   const u = new URL(req.url, SITE), chemin = u.pathname;
@@ -314,7 +315,7 @@ async function traiter(req, res) {
     const du = u.searchParams.get('du'), au = u.searchParams.get('au');
     try {
       if (req.method === 'GET') {
-        if (chemin === '/api/gestion') return json({ nom: config.nom, test: !!E.MODE_TEST, ouvert: db.ouvert, aujourdhui: G.dateParis(Date.now()), modifs: db.modifs, stock: db.stock, recettes: db.recettes, mouvements: db.mouvements.slice(-100).reverse(), reglages: { horaires: config.horaires, delaiMinutes: config.delaiMinutes, fermetures: config.fermetures } });
+        if (chemin === '/api/gestion') return json({ nom: config.nom, test: !!E.MODE_TEST, ouvert: db.ouvert, aujourdhui: G.dateParis(Date.now()), modifs: db.modifs, stock: db.stock, recettes: db.recettes, mouvements: db.mouvements.slice(-100).reverse(), reglages: { horaires: config.horaires, moyens: config.moyens, delaiMinutes: config.delaiMinutes, fermetures: config.fermetures } });
         if (chemin === '/api/gestion/offres') return json({ offres: db.offres, clients: db.clients.map(c => ({ id: c.id, email: c.email || '', nom: c.nom, telephone: c.telephone, adresse: c.adresse || '', google: !!c.google, points: c.points, vu: c.vu || c.cree })).sort((a, b) => b.vu - a.vu) });
         if (chemin === '/api/gestion/stats') return json(G.stats(db.commandes, du, au));
         if (chemin === '/api/gestion/commandes') { G.periode(du, au); return json(G.entre(db.commandes, du, au).reverse().map(({ session, ...c }) => c)); }

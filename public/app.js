@@ -161,7 +161,8 @@
     majPoints(t); majValider();
   }
   const choisi = n => document.querySelector(`input[name="${n}"]:checked`).value;
-  const majValider = () => { $('valider').textContent = (choisi('paiement') === 'ligne' ? 'Payer ' : 'Commander et payer au comptoir : ') + euro(total()); $('bloc-heure').hidden = choisi('quand') !== 'heure'; };
+  const majValider = () => { $('valider').textContent = (choisi('paiement') === 'ligne' ? 'Payer ' : 'Commander et payer au comptoir : ') + euro(total()); $('bloc-heure').hidden = choisi('quand') !== 'heure';
+    const r = choisi('paiement') === 'resto'; $('info-resto').hidden = !r; if (r) $('info-resto').textContent = total() > 2500 ? `Les cartes resto sont limitées à 25 € par jour : il restera au moins ${euro(total() - 2500)} à payer autrement au comptoir.` : 'Présentez votre carte resto au comptoir. Limite : 25 € par jour.'; };
   const ouvrirPanier = () => { if (!$('panier').open) $('panier').showModal(); };
   $('ouvrir-panier').onclick = $('barre').onclick = ouvrirPanier;
   for (const zone of ['lignes', 'resume']) $(zone).addEventListener('click', e => {
@@ -184,7 +185,7 @@
     if (choisi('quand') === 'heure' && !heure) return refuser('Indiquez une heure de retrait.', 'heure');
     if ($('nom').value.trim().length < 2) return refuser('Indiquez votre nom.', 'nom');
     if (!/^(?:\+33|0033|0)[1-9]\d{8}$/.test($('telephone').value.replace(/[\s.-]/g, ''))) return refuser('Indiquez un numéro de téléphone français valide.', 'telephone');
-    const corps = { jeton: jeton || undefined, utiliserPoints: !!compte && $('utiliser').checked && calcul().pointsUtilises > 0, lignes: panier, totalAffiche: total(), mode: choisi('mode'), paiement: choisi('paiement'), heure, nom: $('nom').value, telephone: $('telephone').value, note: $('note').value };
+    const corps = { jeton: jeton || undefined, utiliserPoints: !!compte && $('utiliser').checked && calcul().pointsUtilises > 0, lignes: panier, totalAffiche: total(), mode: choisi('mode'), ...(choisi('paiement') === 'ligne' ? { paiement: 'ligne' } : { paiement: 'comptoir', moyen: choisi('paiement') }), heure, nom: $('nom').value, telephone: $('telephone').value, note: $('note').value };
     if (SITE.demo) return fini({ demo: true, total: total(), heure, mode: corps.mode, ligne: corps.paiement === 'ligne' });
     $('valider').disabled = true;
     try {
@@ -213,7 +214,7 @@
     } else {
       const i = ETAPES.findIndex(x => x[0] === c.statut);
       $('s-titre').textContent = `Commande n° ${c.numero}`;
-      $('s-texte').textContent = `${c.paye ? 'Payée' : 'À régler au comptoir'} : ${euro(c.total)}. ${c.heure ? `Retrait prévu à ${c.heure}.` : `Comptez environ ${SITE.delaiMinutes} minutes.`}${c.points ? ` Vous avez gagné ${c.points} points.` : ''}`;
+      $('s-texte').textContent = `${c.paye ? 'Payée' : 'À régler au comptoir' + (c.moyen ? ' (' + c.moyen.toLowerCase() + ')' : '')} : ${euro(c.total)}. ${c.heure ? `Retrait prévu à ${c.heure}.` : `Comptez environ ${SITE.delaiMinutes} minutes.`}${c.points ? ` Vous avez gagné ${c.points} points.` : ''}`;
       $('s-etapes').innerHTML = ETAPES.map((x, j) => `<li class="${j <= i ? 'fait' : ''}">${x[1]}</li>`).join('');
     }
     if (!$('suivi').open) $('suivi').showModal();
@@ -308,7 +309,9 @@
   $('adresse').textContent = SITE.adresse ? rue + '\n' + ville : 'Adresse à compléter';
   $('bref-adresse').textContent = rue; $('bref-ville').textContent = ville;
   $('bref-delai').textContent = `Préparation en ${SITE.delaiMinutes} minutes environ`;
-  $('bref-paiement').textContent = SITE.carte ? 'Carte en ligne ou au comptoir' : 'Au comptoir';
+  { const n = { cb: 'carte bleue', resto: 'carte resto', especes: 'espèces' }, l = SITE.moyens.map(m => n[m]).join(', ');
+    $('bref-paiement').textContent = (SITE.carte ? 'En ligne ou au comptoir : ' : 'Au comptoir : ') + l; }
+  $('faq-ligne').hidden = !SITE.carte; $('faq-resto').textContent = SITE.moyens.includes('resto') ? 'Oui, au comptoir, quand vous récupérez votre commande. Choisissez « Carte resto au comptoir » en commandant. La limite est de 25 € par jour.' : 'Non, pas pour le moment.';
   $('pied-adresse').textContent = SITE.adresse;
   const dest = encodeURIComponent(SITE.adresse || '');
   document.querySelectorAll('[data-itineraire]').forEach(x => { x.href = 'https://www.google.com/maps/dir/?api=1&destination=' + dest; x.target = '_blank'; x.rel = 'noopener'; });
@@ -336,7 +339,9 @@
   if (SITE.demo) { $('etat').textContent = 'Version de démonstration : aucune commande n’est envoyée.'; $('etat').hidden = false; }
   else if (SITE.test) { $('etat').textContent = 'Site en test : les commandes ne sont pas préparées.'; $('etat').hidden = false; }
   else if (!SITE.ouvert) { $('etat').textContent = 'Les commandes en ligne sont momentanément fermées.'; $('etat').hidden = false; }
-  if (SITE.carte || SITE.demo) $('p-ligne').checked = true; else $('opt-ligne').hidden = true;
+  { const permis = [...(SITE.carte || SITE.demo ? ['ligne'] : []), ...SITE.moyens], choix = [...document.querySelectorAll('input[name="paiement"]')];
+    choix.forEach(x => { if (!permis.includes(x.value)) x.parentElement.remove(); });
+    choix.find(x => permis.includes(x.value)).checked = true; }
 
   document.addEventListener('click', e => { if (e.target.closest('[data-fermer]')) e.target.closest('dialog').close(); else if (e.target.nodeName === 'DIALOG') e.target.close(); });
   majPanier(); chargerCompte();

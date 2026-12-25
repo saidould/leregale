@@ -2,6 +2,7 @@
 # Installe (ou met à jour) le site LE REGALE sur un VPS Ubuntu 24.04+ ou Debian 12+.
 #   sudo bash installe-leregale.sh                  installe ou met à jour leregale.fr
 #   sudo bash installe-leregale.sh autre-domaine.fr installe avec un autre domaine
+#   sudo bash installe-leregale.sh --cles           ajoute les clés Stripe et Google (saisie masquée)
 #   sudo bash installe-leregale.sh --ouvrir         retire « Site en test » (ouverture aux clients)
 # Relancer le script ne touche ni aux commandes, ni aux mots de passe.
 set -euo pipefail
@@ -24,6 +25,27 @@ if [ "${1:-}" = --ouvrir ]; then
   sed -i 's/^MODE_TEST=.*/MODE_TEST=/' "$REGLAGES"
   systemctl restart leregale
   echo "Le site est ouvert aux clients : la mention « Site en test » est retirée."
+  exit 0
+fi
+
+if [ "${1:-}" = --cles ]; then
+  [ -f "$REGLAGES" ] || arret "installez d'abord le site."
+  echo "Collez chaque clé puis Entrée. Rien ne s'affiche, c'est normal. Entrée seule = ne rien changer."
+  cle() { # nom, question, format attendu
+    local v
+    read -rsp "$2 : " v; echo
+    v=$(printf %s "$v" | tr -d '[:space:]')
+    [ -n "$v" ] || { echo "  inchangée"; return 0; }
+    [[ "$v" =~ $3 ]] || arret "cette clé n'a pas le bon format. Rien n'a été changé pour $1."
+    grep -q "^$1=" "$REGLAGES" || echo "$1=" >> "$REGLAGES"
+    sed -i "s#^$1=.*#$1=$v#" "$REGLAGES"; echo "  enregistrée"
+  }
+  cle STRIPE_SECRET_KEY "Clé secrète Stripe (sk_...)" '^(sk|rk)_(test|live)_[A-Za-z0-9]+$'
+  cle STRIPE_WEBHOOK_SECRET "Secret du webhook Stripe (whsec_...)" '^whsec_[A-Za-z0-9+/=]+$'
+  cle GOOGLE_CLIENT_ID "ID client Google (...apps.googleusercontent.com)" '^[A-Za-z0-9.-]+\.apps\.googleusercontent\.com$'
+  cle GOOGLE_CLIENT_SECRET "Code secret Google" '^[A-Za-z0-9_-]{10,}$'
+  systemctl restart leregale
+  echo "Terminé : le site a redémarré avec ces réglages."
   exit 0
 fi
 

@@ -35,6 +35,7 @@ function stats(commandes, du, au) {
     avant: { total: somme(avant), nb: avant.length } };
 }
 
+const MOYENS = { cb: 'Carte bleue', resto: 'Carte resto', especes: 'Espèces' }; // réglés au comptoir
 function reglages(b) {
   const horaires = {};
   for (const j of JOURS) {
@@ -48,7 +49,9 @@ function reglages(b) {
   if (!Object.values(horaires).some(p => p.length)) erreur('Gardez au moins un jour d’ouverture. Pour tout arrêter, fermez les commandes en ligne.');
   if (!Number.isInteger(b.delaiMinutes) || b.delaiMinutes < 5 || b.delaiMinutes > 180) erreur('Le délai doit être entre 5 et 180 minutes.');
   if (!Array.isArray(b.fermetures) || b.fermetures.length > 100 || !b.fermetures.every(dateValide)) erreur('Date de fermeture invalide.');
-  return { horaires, delaiMinutes: b.delaiMinutes, fermetures: [...new Set(b.fermetures)].sort() };
+  const moyens = Object.keys(MOYENS).filter(m => b.moyens?.includes?.(m));
+  if (!moyens.length) erreur('Gardez au moins un moyen de paiement au comptoir.');
+  return { horaires, moyens, delaiMinutes: b.delaiMinutes, fermetures: [...new Set(b.fermetures)].sort() };
 }
 
 function modifierCarte(MENU, modifs, b) {
@@ -162,4 +165,4 @@ function modifierStock(db, b, MENU, nouvelId) {
   else erreur('Action inconnue.');
   noter(db, x, x.qte - avant, MOTIFS[b.motif]);
 }
-module.exports = { offres, stats, entre, periode, reglages, modifierCarte, modifierStock, sortirStock, rentrerStock, dateParis, plusJours };
+module.exports = { MOYENS, offres, stats, entre, periode, reglages, modifierCarte, modifierStock, sortirStock, rentrerStock, dateParis, plusJours };

@@ -13,7 +13,7 @@ after(() => { S.serveur.closeAllConnections(); S.serveur.close(); faux.closeAllC
 let ip = 0;
 const post = (u, b, h = {}) => fetch(base + u, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '10.0.0.' + ++ip, ...h }, body: JSON.stringify(b) });
 const tacos = { id: 'tacos', format: 'double', qte: 2, options: { viandes: ['Kebab', 'Tenders'], supplements: ['Lardon', 'Œuf'], boisson: ['Coca-Cola'] } };
-const cmd = x => ({ nom: 'Test', telephone: '06 12 34 56 78', mode: 'emporter', paiement: 'comptoir', lignes: [tacos], ...x });
+const cmd = x => ({ nom: 'Test', telephone: '06 12 34 56 78', mode: 'emporter', paiement: 'comptoir', moyen: 'cb', lignes: [tacos], ...x });
 const auth = { Authorization: 'Basic ' + Buffer.from('cuisine:motdepasse-test').toString('base64') };
 
 test('prix calculé par le serveur', async () => {
@@ -140,8 +140,8 @@ test('prise de commande : réservée à l’équipe, possible hors horaires', as
 });
 test('gestion : horaires et fermeture exceptionnelle', async () => {
   const j = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'], horaires = Object.fromEntries(j.map(x => [x, [['11:00', '23:00']]]));
-  assert.equal((await agir({ action: 'reglages', horaires, delaiMinutes: 30, fermetures: ['2026-02-31'] })).status, 400);
-  assert.equal((await agir({ action: 'reglages', horaires, delaiMinutes: 30, fermetures: ['2027-05-01'] })).status, 200);
+  assert.equal((await agir({ action: 'reglages', horaires, moyens: ['cb', 'especes'], delaiMinutes: 30, fermetures: ['2026-02-31'] })).status, 400);
+  assert.equal((await agir({ action: 'reglages', horaires, moyens: ['cb', 'especes'], delaiMinutes: 30, fermetures: ['2027-05-01'] })).status, 200);
   const a = (date, jour) => S.creerCommande(cmd(), { date, jour, minutes: 720 });
   try { assert.throws(() => a('2027-05-01', 6), /exceptionnellement/); assert.equal(a('2027-05-02', 0).statut, 'nouvelle'); assert.match(await (await fetch(base + '/mode.js')).text(), /"delaiMinutes":30/); }
   finally { S.config.horaires = {}; S.config.fermetures = []; }
@@ -233,4 +233,14 @@ test('connexion Google : état vérifié, identité contrôlée, compte existant
     assert.equal((await fetch(b2 + '/api/compte', { headers: { Authorization: 'Bearer ' + pirate.jeton } })).status, 401);
     assert.equal((await api({ action: 'connexion', email: 'vrai@exemple.fr', motDePasse: 'mot-du-pirate' })).status, 400);
   } finally { p.kill(); g.closeAllConnections(); g.close(); fs.rmSync(dg, { recursive: true, force: true }); }
+});
+
+test('paiement au comptoir : moyens acceptés, choix enregistré', async () => {
+  const garde = S.config.moyens; S.config.moyens = ['cb', 'resto'];
+  try {
+    const j = await (await post('/api/commandes', cmd({ moyen: 'resto' }))).json(); assert.equal(j.moyen, 'Carte resto');
+    for (const moyen of ['especes', 'x', undefined, '__proto__']) assert.equal((await post('/api/commandes', cmd({ moyen }))).status, 400);
+  } finally { S.config.moyens = garde; }
+  const G = require('../gestion.js'), b = { horaires: Object.fromEntries(['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'].map(d => [d, [['11:00', '23:00']]])), delaiMinutes: 20, fermetures: [] };
+  assert.deepEqual(G.reglages({ ...b, moyens: ['resto', 'x', 'cb'] }).moyens, ['cb', 'resto']); assert.throws(() => G.reglages({ ...b, moyens: [] }));
 });

@@ -38,7 +38,7 @@ Les comptes clients sont facultatifs : e-mail et mot de passe (haché), ou Googl
 
 ### Installer sur un VPS (IONOS, OVH...)
 
-Serveur Ubuntu 24.04 seul, sans Plesk. `hebergement/installe-leregale.sh` installe tout (Node.js, HTTPS, pare-feu, sauvegarde de nuit) et sert aussi aux mises à jour. Réglages : `/etc/leregale.env`. Données : `/var/lib/leregale`. Ouverture aux clients : ajouter `--ouvrir`.
+Serveur Ubuntu 24.04 seul, sans Plesk. `hebergement/installe-leregale.sh` installe tout (Node.js, HTTPS, pare-feu, sauvegarde de nuit) et sert aussi aux mises à jour. Réglages : `/etc/leregale.env`. Données : `/var/lib/leregale`. Ouverture aux clients : ajouter `--ouvrir`. Clés Stripe et Google : ajouter `--cles`. Mise à jour depuis le serveur : `bash /opt/leregale/hebergement/installe-leregale.sh`.
 
 ## Prise de commande et tickets
 
