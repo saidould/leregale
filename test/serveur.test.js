@@ -28,7 +28,7 @@ test('commandes invalides refusées', async () => {
 });
 test('paiement Stripe : visible en cuisine seulement une fois payé', async () => {
   const j = await (await post('/api/commandes', cmd({ paiement: 'ligne' }))).json();
-  assert.equal(j.paiement, 'https://checkout.stripe.com/x'); assert.equal(recu.get('line_items[0][price_data][unit_amount]'), '1340');
+  assert.equal(j.paiement, 'https://checkout.stripe.com/x'); assert.equal(recu.get('payment_method_types[0]'), null); assert.equal(recu.get('allowed_payment_method_types[0]'), 'card'); assert.equal(recu.get('line_items[0][price_data][unit_amount]'), '1340');
   const cuisine = async () => (await (await fetch(base + '/api/cuisine', { headers: auth })).json()).commandes.some(c => c.id === j.id);
   const etat = async () => (await (await fetch(base + '/api/commandes/' + j.id)).json()).paye;
   assert.equal(await etat(), false); assert.equal(await cuisine(), false);

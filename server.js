@@ -103,14 +103,15 @@ function marquerPayee(c, session) {
 async function stripe(chemin, corps, cle) {
   const r = await fetch(STRIPE + '/v1/' + chemin, {
     method: corps ? 'POST' : 'GET', body: corps, signal: AbortSignal.timeout(15000),
-    headers: { Authorization: 'Bearer ' + E.STRIPE_SECRET_KEY, ...(corps && { 'Content-Type': 'application/x-www-form-urlencoded', 'Idempotency-Key': cle }) }
+    // Version fixe : un changement chez Stripe ne casse pas le paiement.
+    headers: { Authorization: 'Bearer ' + E.STRIPE_SECRET_KEY, 'Stripe-Version': '2026-09-30.endive', ...(corps && { 'Content-Type': 'application/x-www-form-urlencoded', 'Idempotency-Key': cle }) }
   });
   const j = await r.json();
   if (!r.ok) throw new Error('Stripe : ' + (j.error?.message || r.status));
   return j;
 }
 async function ouvrirPaiement(c) {
-  const p = new URLSearchParams({ mode: 'payment', locale: 'fr', 'payment_method_types[0]': 'card', client_reference_id: c.id, 'metadata[commande]': c.id,
+  const p = new URLSearchParams({ mode: 'payment', locale: 'fr', 'allowed_payment_method_types[0]': 'card', client_reference_id: c.id, 'metadata[commande]': c.id,
     success_url: `${SITE}/?commande=${c.id}`, cancel_url: `${SITE}/?annule=1`, expires_at: String(Math.floor(Date.now() / 1000) + 31 * 60) });
   // Stripe n'accepte pas de ligne négative : avec une remise, une seule ligne au montant final.
   const lignes = c.remises ? [{ qte: 1, unitaire: c.total, nom: `Commande ${config.nom}`, details: [...c.lignes.map(l => `${l.qte} x ${l.nom}`), ...c.remises.map(r => r.nom)] }] : c.lignes;
