@@ -6,7 +6,7 @@ let base, faux, S, session = { payment_status: 'unpaid' }, recu;
 before(async () => {
   faux = http.createServer((q, r) => { let b = ''; q.on('data', d => b += d); q.on('end', () => { if (q.method === 'POST') recu = new URLSearchParams(b); r.setHeader('Content-Type', 'application/json'); r.end(JSON.stringify(q.method === 'POST' ? { id: 'cs_1', url: 'https://checkout.stripe.com/x' } : session)); }); });
   await new Promise(k => faux.listen(0, k));
-  Object.assign(E, { DATA_DIR: dir, STRIPE_API_URL: 'http://localhost:' + faux.address().port, STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: 'whsec_x', ADMIN_PASSWORD: 'motdepasse-test', TRUST_PROXY: '1' });
+  Object.assign(E, { MODE_TEST: '1', DATA_DIR: dir, STRIPE_API_URL: 'http://localhost:' + faux.address().port, STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: 'whsec_x', ADMIN_PASSWORD: 'motdepasse-test', TRUST_PROXY: '1' });
   S = require('../server.js'); S.config.horaires = {}; /* tests valables à toute heure */ await new Promise(k => S.serveur.listen(0, k)); base = 'http://localhost:' + S.serveur.address().port;
 });
 after(() => { S.serveur.closeAllConnections(); S.serveur.close(); faux.closeAllConnections(); faux.close(); fs.rmSync(dir, { recursive: true }); });
@@ -75,9 +75,10 @@ test('limite de commandes par visiteur, même derrière Cloudflare', async () =>
 });
 test('mode test : annoncé au client et masqué à Google', async () => {
   const lire = async u => (await fetch(base + u)).text();
+  E.MODE_TEST = '';
   assert.doesNotMatch(await lire('/'), /noindex/);
   E.MODE_TEST = '1';
-  try { assert.match(await lire('/'), /noindex/); assert.match(await lire('/mode.js'), /"test":true/); } finally { delete E.MODE_TEST; }
+  try { assert.match(await lire('/'), /noindex/); assert.match(await lire('/mode.js'), /"test":true/); } finally { E.MODE_TEST = '1'; }
 });
 
 /* ---------- Gestion ---------- */
@@ -268,4 +269,15 @@ test('heure de retrait : le soir, on peut commander pour le lendemain', () => {
     assert.throws(() => c({ heure: '15:30', jour: '2026-12-31' }), /au moins/); assert.throws(() => c({ heure: '09:00', jour: '2027-01-01' }), /fermé/);
     for (const jour of ['2027-01-02', '2026-12-30', 'x', {}]) assert.throws(() => c({ heure: '15:30', jour }), /à nouveau/);
   } finally { S.config.horaires = {}; }
+});
+
+test('paiement en ligne : e-mail du compte transmis, clé de test cachée une fois ouvert', async () => {
+  const k = await (await post('/api/compte', { action: 'inscription', email: 'stripe@exemple.fr', motDePasse: 'tacos-et-frites' })).json();
+  await post('/api/commandes', cmd({ paiement: 'ligne', jeton: k.jeton })); assert.equal(recu.get('customer_email'), 'stripe@exemple.fr');
+  await post('/api/commandes', cmd({ paiement: 'ligne' })); assert.equal(recu.get('customer_email'), null);
+  const carte = async () => /"carte":true/.test(await (await fetch(base + '/mode.js')).text()); assert.equal(await carte(), true);
+  try {
+    E.MODE_TEST = ''; assert.equal(await carte(), false); assert.equal((await post('/api/commandes', cmd({ paiement: 'ligne' }))).status, 400);
+    E.STRIPE_SECRET_KEY = 'sk_live_x'; assert.equal(await carte(), true);
+  } finally { E.MODE_TEST = '1'; E.STRIPE_SECRET_KEY = 'sk_test_x'; }
 });

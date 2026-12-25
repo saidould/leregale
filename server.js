@@ -66,7 +66,7 @@ function creerCommande(b, now = maintenant(), equipe = false) {
   if ((!equipe || telephone) && !/^(?:\+33|0)[1-9]\d{8}$/.test(telephone.replace(/[\s.-]/g, '').replace(/^0033/, '+33'))) throw new Refus('Indiquez un numéro de téléphone français valide.');
   if (!['emporter', 'place'].includes(b.mode)) throw new Refus('Choisissez à emporter ou sur place.');
   if (!['ligne', 'comptoir'].includes(b.paiement)) throw new Refus('Choisissez un moyen de paiement.');
-  if (b.paiement === 'ligne' && !E.STRIPE_SECRET_KEY) throw new Refus('Le paiement en ligne n’est pas disponible.');
+  if (b.paiement === 'ligne' && !carteEnLigne()) throw new Refus('Le paiement en ligne n’est pas disponible.');
   if (b.paiement === 'comptoir' && !(equipe && !b.moyen) && !config.moyens.includes(b.moyen)) throw new Refus('Choisissez un moyen de paiement.');
   let heure = '', quand = now;
   if (b.heure) {
@@ -110,6 +110,8 @@ async function stripe(chemin, corps, cle) {
   if (!r.ok) throw new Error('Stripe : ' + (j.error?.message || r.status));
   return j;
 }
+// Une clé de test refuse les vraies cartes : une fois le site ouvert aux clients, elle ne propose plus le paiement en ligne.
+const carteEnLigne = () => !!E.STRIPE_SECRET_KEY && (!!E.MODE_TEST || !/^(sk|rk)_test_/.test(E.STRIPE_SECRET_KEY));
 async function ouvrirPaiement(c) {
   const p = new URLSearchParams({ mode: 'payment', locale: 'fr', 'allowed_payment_method_types[0]': 'card', client_reference_id: c.id, 'metadata[commande]': c.id,
     success_url: `${SITE}/?commande=${c.id}`, cancel_url: `${SITE}/?annule=1`, expires_at: String(Math.floor(Date.now() / 1000) + 31 * 60) });
@@ -121,7 +123,10 @@ async function ouvrirPaiement(c) {
     p.set(`${k}[price_data][product_data][name]`, l.nom);
     if (l.details.length) p.set(`${k}[price_data][product_data][description]`, l.details.join(' / ').slice(0, 500));
   });
-  const s = await stripe('checkout/sessions', p, c.id);
+  // Client connecté : Stripe a déjà son e-mail et ne le demande pas.
+  const email = db.clients.find(x => x.id === c.clientId)?.email; let s;
+  if (email) { p.set('customer_email', email); try { s = await stripe('checkout/sessions', p, c.id + '-e'); } catch (e) { if (!/e-?mail/i.test(e.message)) throw e; p.delete('customer_email'); } }
+  s ??= await stripe('checkout/sessions', p, c.id);
   c.session = s.id; sauver();
   return s.url;
 }
@@ -218,7 +223,7 @@ async function traiter(req, res) {
 
   if (chemin === '/mode.js' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': TYPES['.js'], 'Cache-Control': 'no-store' });
-    return res.end('window.SITE=' + JSON.stringify({ ...config, demo: false, test: !!E.MODE_TEST, ouvert: db.ouvert, modifs: db.modifs, offres: offresEnCours(), google: GOOGLE, carte: !!E.STRIPE_SECRET_KEY }).replace(/</g, '\\u003c'));
+    return res.end('window.SITE=' + JSON.stringify({ ...config, demo: false, test: !!E.MODE_TEST, ouvert: db.ouvert, modifs: db.modifs, offres: offresEnCours(), google: GOOGLE, carte: carteEnLigne() }).replace(/</g, '\\u003c'));
   }
   if (chemin === '/api/commandes' && req.method === 'POST') {
     limiter(req, 'commande', 10);

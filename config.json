@@ -14,5 +14,5 @@
     "samedi": [["11:00", "23:00"]],
     "dimanche": [["11:00", "23:00"]]
   },
-  "mentions": { "societe": "", "siret": "517 989 695 00013", "siege": "", "responsable": "", "hebergeur": "", "mediateur": "" }
+  "mentions": { "societe": "MABROUKA, SARL au capital de 1 000 €, RCS Pontoise 517 989 695", "siret": "517 989 695 00013", "siege": "15 Pl. Aristide Briand, 95100 Argenteuil", "responsable": "", "hebergeur": "IONOS SARL, 7 place de la Gare, 57200 Sarreguemines", "mediateur": "" }
 }

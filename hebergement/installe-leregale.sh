@@ -25,6 +25,10 @@ if [ "${1:-}" = --ouvrir ]; then
   sed -i 's/^MODE_TEST=.*/MODE_TEST=/' "$REGLAGES"
   systemctl restart leregale
   echo "Le site est ouvert aux clients : la mention « Site en test » est retirée."
+  if grep -qE '^STRIPE_SECRET_KEY=(sk|rk)_test_' "$REGLAGES"; then
+    echo "Votre clé Stripe est une clé de test : le paiement en ligne est caché, les clients paient au comptoir."
+    echo "Pour l'activer, relancez avec --cles et collez la clé réelle (sk_live_...) et son webhook."
+  fi
   exit 0
 fi
 
