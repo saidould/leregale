@@ -281,3 +281,27 @@ test('paiement en ligne : e-mail du compte transmis, clé de test cachée une fo
     E.STRIPE_SECRET_KEY = 'sk_live_x'; assert.equal(await carte(), true);
   } finally { E.MODE_TEST = '1'; E.STRIPE_SECRET_KEY = 'sk_test_x'; }
 });
+
+test('livraison : cachée par défaut, adresse, minimum, frais, offre pizza et points', async () => {
+  const mode = async () => JSON.parse((await (await fetch(base + '/mode.js')).text()).slice('window.SITE='.length).replace(/;$/, ''));
+  const adresse = { rue: '3 rue de Paris', cp: '95100', ville: 'Argenteuil', infos: 'Code 12' }, midi = { date: '2026-12-29', jour: 2, minutes: 720 };
+  const c = (x, now = midi) => S.creerCommande(cmd({ mode: 'livraison', paiement: 'ligne', adresse, ...x }), now);
+  assert.equal((await mode()).livraison, null); assert.throws(() => c({}), /pas disponible/);
+  const G = require('../gestion.js'), db = S.db;
+  db.livraison = G.livraison({ ...G.LIVRAISON, actif: true });
+  try {
+    assert.equal((await mode()).livraison.frais, 690);
+    const k = c({}); assert.equal(k.total, 2680 + 690); assert.equal(k.frais, 690); assert.deepEqual(k.adresse, adresse);
+    assert.throws(() => c({ adresse: { ...adresse, cp: '75001' } }), /seulement/); assert.throws(() => c({ adresse: undefined }), /rue/);
+    assert.throws(() => c({ paiement: 'comptoir' }), /en ligne/); assert.throws(() => c({ lignes: [{ ...tacos, qte: 1 }] }), /partir de/);
+    assert.throws(() => c({}, { ...midi, minutes: 960 }), /Livraison possible/); assert.throws(() => c({ heure: '12:30', jour: midi.date }), /45 minutes/);
+    assert.equal(c({ heure: '19:00', jour: midi.date }, { ...midi, minutes: 960 }).heure, '19:00');
+    const p = require('../public/menu.js').categories.find(x => x.id === 'pizzas').articles[0].liste[0], pizzas = [{ id: p.id, format: p.formats.at(-1).id, qte: 4, options: {} }];
+    assert.equal(c({ lignes: pizzas }).remises, undefined); assert.ok(c({ lignes: pizzas, mode: 'emporter' }).remises.length);
+    const r = await post('/api/commandes', cmd({ mode: 'livraison', paiement: 'ligne', adresse, heure: undefined })); assert.ok([201, 409].includes(r.status));
+    if (r.status === 201) { let s = 0; for (let i = 0; recu.get(`line_items[${i}][quantity]`); i++) s += recu.get(`line_items[${i}][quantity]`) * recu.get(`line_items[${i}][price_data][unit_amount]`); assert.equal(s, 3370); const pub = await (await fetch(base + '/api/commandes/' + (await r.json()).id)).json(); assert.equal(pub.adresse, undefined); }
+    E.MODE_TEST = ''; assert.equal((await mode()).livraison, null);
+    for (const x of [{ codes: [] }, { codes: ['abc'] }, { frais: -1 }, { creneaux: [['14:00', '11:00']] }, { delai: 1 }]) assert.throws(() => G.livraison({ ...G.LIVRAISON, ...x }));
+    const x = { id: 'f', points: 0 }; require('../comptes.js').gagner({ clients: [x], offres: db.offres }, { clientId: 'f', total: 3370, frais: 690 }); assert.equal(x.points, 26);
+  } finally { E.MODE_TEST = '1'; db.livraison = G.LIVRAISON; }
+});

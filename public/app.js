@@ -13,7 +13,8 @@
   panier = Array.isArray(panier) ? panier.filter(l => { try { MENU.calculer(l); return true; } catch { return false; } }) : [];
   const OFFRES = SITE.offres || {}, FID = OFFRES.fidelite;
   let jeton = SITE.demo ? null : lire('jeton', null), compte = null;
-  const calcul = () => MENU.totaux(panier.map(MENU.calculer), { ...OFFRES, points: FID && compte && $('utiliser').checked ? compte.points : 0 });
+  const L = SITE.livraison, livre = () => !!L && $('m-livraison').checked;
+  const calcul = () => MENU.totaux(panier.map(MENU.calculer), { ...OFFRES, ...(livre() && { pizza: OFFRES.pizza && L.pizza, frais: L.frais }), points: FID && compte && $('utiliser').checked ? compte.points : 0 });
   const total = () => calcul().total;
   const nombre = () => panier.reduce((s, l) => s + l.qte, 0);
 
@@ -155,7 +156,7 @@
     const lignes = panier.map((l, i) => { const c = MENU.calculer(l); return `<div class="ligne"><div><strong>${esc(c.nom)}</strong><b>${euro(c.total)}</b></div>${c.details.length ? `<p>${c.details.map(esc).join('<br>')}</p>` : ''}
       <div><span>${MENU.articles[l.id].options.length ? `<button type="button" class="lien" data-modif="${i}">Modifier</button>` : ''}<button type="button" class="lien" data-retirer="${i}">Retirer</button></span>
       <div class="qte"><button type="button" data-i="${i}" data-q="-1" aria-label="Un de moins">−</button><output>${l.qte}</output><button type="button" data-i="${i}" data-q="1" aria-label="Un de plus">+</button></div></div></div>`; }).join('');
-    const somme = `${T.remises.map(r => `<p class="remise"><span>${esc(r.nom)}</span><span>−${euro(r.montant)}</span></p>`).join('')}${T.pizzaSeule ? '<p class="astuce">Ajoutez une 2e pizza : elle est offerte.</p>' : ''}<p class="total"><span>Total</span><span>${euro(t)}</span></p>`;
+    const somme = `${T.remises.map(r => `<p class="remise"><span>${esc(r.nom)}</span><span>−${euro(r.montant)}</span></p>`).join('')}${T.pizzaSeule ? '<p class="astuce">Ajoutez une 2e pizza : elle est offerte.</p>' : ''}${livre() ? `<p class="total frais"><span>Livraison</span><span>${euro(L.frais)}</span></p>${OFFRES.pizza && !L.pizza ? '<p class="petit">La 2e pizza offerte est réservée au retrait et sur place.</p>' : ''}${T.sousTotal < L.minimum ? `<p class="astuce">Livraison dès ${euro(L.minimum)} : il manque ${euro(L.minimum - T.sousTotal)}.</p>` : ''}` : ''}<p class="total"><span>Total</span><span>${euro(t)}</span></p>`;
     $('lignes').innerHTML = n ? lignes + somme : '<div class="vide"><p>Votre panier est vide.</p><button type="button" class="btn noir" data-fermer>Voir la carte</button></div>';
     $('resume').innerHTML = `<h2>Votre commande</h2>${n ? `<div class="defile">${lignes}</div>${somme}<button type="button" class="btn jaune large" data-finir>Finaliser la commande</button>` : '<p class="creux">Votre panier est vide. Choisissez un plat pour commencer.</p>'}`;
     majPoints(t); majValider();
@@ -170,12 +171,12 @@
     const m = x => +x.slice(0, 2) * 60 + +x.slice(3), ici = +t.hour * 60 + +t.minute, date = d => new Date(Date.UTC(t.year, t.month - 1, +t.day + d));
     const ouvert = (d, n) => { const j = date(d).getUTCDay(), p = i => H[jours[(i + 7) % 7]] || [];
       return !SITE.fermetures?.includes(date(d).toISOString().slice(0, 10)) && (libre || p(j).some(([a, b]) => m(b) > m(a) ? n >= m(a) && n < m(b) : n >= m(a)) || p(j - 1).some(([a, b]) => m(b) <= m(a) && n < m(b))); };
-    const avant = $('heure').value, delai = SITE.delaiMinutes;
+    const avant = $('heure').value, delai = livre() ? L.delai : SITE.delaiMinutes, permis = n => !livre() || L.creneaux.some(([a, b]) => n >= m(a) && n <= m(b));
     $('heure').innerHTML = ['Aujourd’hui', 'Demain'].map((nom, d) => { let o = '';
-      for (let n = 0; n < 1440; n += 15) if ((d || n > ici + delai) && ouvert(d, n) && (n < delai || ouvert(d, n - delai))) { const x = `${String(n / 60 | 0).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`; o += `<option value="${date(d).toISOString().slice(0, 10)} ${x}">${nom} à ${x}</option>`; }
+      for (let n = 0; n < 1440; n += 15) if ((d || n > ici + delai) && ouvert(d, n) && permis(n) && (n < delai || ouvert(d, n - delai))) { const x = `${String(n / 60 | 0).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`; o += `<option value="${date(d).toISOString().slice(0, 10)} ${x}">${nom} à ${x}</option>`; }
       return o && `<optgroup label="${nom}">${o}</optgroup>`; }).join('');
     if ([...$('heure').options].some(o => o.value === avant)) $('heure').value = avant;
-    const vite = document.querySelector('input[name="quand"]:not(#q-heure)'), en = ouvert(0, ici);
+    const vite = document.querySelector('input[name="quand"]:not(#q-heure)'), en = ouvert(0, ici) && permis(ici);
     vite.disabled = !en; vite.parentElement.hidden = !en; if (!en) $('q-heure').checked = true; // fermé : on commande pour plus tard
   }
   const ouvrirPanier = () => { majHeures(); majValider(); if (!$('panier').open) $('panier').showModal(); };
@@ -189,18 +190,38 @@
     else return;
     majPanier();
   });
-  const champs = ['nom', 'telephone', 'note'], brouillon = lire('client', {});
+  const champs = ['nom', 'telephone', 'note', 'rue', 'cp', 'ville', 'infos'], brouillon = lire('client', {});
   champs.forEach(k => { $(k).value = brouillon[k] || ''; });
   $('commande').addEventListener('input', () => { ecrire('client', Object.fromEntries(champs.map(k => [k, $(k).value]))); majValider(); });
+  // Livraison : adresse demandée, paiement en ligne seulement.
+  let ancien;
+  function majMode() {
+    const l = livre(), p = [...document.querySelectorAll('input[name="paiement"]')];
+    $('bloc-livraison').hidden = !l; $('t-heure').textContent = l ? 'Heure de livraison' : 'Heure de retrait';
+    if (l) { ancien ??= choisi('paiement'); $('p-ligne').checked = true; } else if (ancien) { p.find(x => x.value === ancien).checked = true; ancien = null; }
+    p.forEach(x => { if (x.value !== 'ligne') x.parentElement.hidden = l; });
+    majHeures(); majPanier();
+  }
+  document.querySelectorAll('input[name="mode"]').forEach(x => x.addEventListener('change', majMode));
+  if (L) {
+    $('opt-livraison').hidden = false; $('cp').value ||= L.codes[0]; if (L.codes[0] === '95100') $('ville').value ||= 'Argenteuil';
+    $('info-livraison').textContent = `${euro(L.frais)} de livraison, dès ${euro(L.minimum)} de commande. Zone : ${L.codes.join(', ')}. De ${L.creneaux.map(x => x.join(' à ')).join(' et de ')}. Comptez environ ${L.delai} minutes. Paiement en ligne par carte bleue.`;
+  }
 
   const refuser = (m, champ) => { $('erreur').textContent = m; $('erreur').hidden = false; if (champ) $(champ).focus(); else $('erreur').scrollIntoView({ block: 'center' }); };
   $('commande').addEventListener('submit', async e => {
     e.preventDefault(); $('erreur').hidden = true;
     const heure = choisi('quand') === 'heure' ? $('heure').value.slice(11) : '';
-    if (choisi('quand') === 'heure' && !heure) return refuser('Aucune heure de retrait n’est disponible aujourd’hui ni demain.', 'heure');
+    if (choisi('quand') === 'heure' && !heure) return refuser('Aucune heure n’est disponible aujourd’hui ni demain.', 'heure');
     if ($('nom').value.trim().length < 2) return refuser('Indiquez votre nom.', 'nom');
     if (!/^(?:\+33|0033|0)[1-9]\d{8}$/.test($('telephone').value.replace(/[\s.-]/g, ''))) return refuser('Indiquez un numéro de téléphone français valide.', 'telephone');
-    const corps = { jeton: jeton || undefined, utiliserPoints: !!compte && $('utiliser').checked && calcul().pointsUtilises > 0, lignes: panier, totalAffiche: total(), mode: choisi('mode'), ...(choisi('paiement') === 'ligne' ? { paiement: 'ligne' } : { paiement: 'comptoir', moyen: choisi('paiement') }), heure, ...(heure && { jour: $('heure').value.slice(0, 10) }), nom: $('nom').value, telephone: $('telephone').value, note: $('note').value };
+    if (livre()) {
+      if (calcul().sousTotal < L.minimum) return refuser(`Livraison à partir de ${euro(L.minimum)} de commande.`);
+      if ($('rue').value.trim().length < 5) return refuser('Indiquez le numéro et la rue.', 'rue');
+      if (!L.codes.includes($('cp').value.trim())) return refuser(`Nous livrons seulement ici : ${L.codes.join(', ')}.`, 'cp');
+      if ($('ville').value.trim().length < 2) return refuser('Indiquez la ville.', 'ville');
+    }
+    const corps = { jeton: jeton || undefined, utiliserPoints: !!compte && $('utiliser').checked && calcul().pointsUtilises > 0, lignes: panier, totalAffiche: total(), mode: choisi('mode'), ...(livre() && { adresse: Object.fromEntries(['rue', 'cp', 'ville', 'infos'].map(k => [k, $(k).value])) }), ...(choisi('paiement') === 'ligne' ? { paiement: 'ligne' } : { paiement: 'comptoir', moyen: choisi('paiement') }), heure, ...(heure && { jour: $('heure').value.slice(0, 10) }), nom: $('nom').value, telephone: $('telephone').value, note: $('note').value };
     if (SITE.demo) return fini({ demo: true, total: total(), heure, mode: corps.mode, ligne: corps.paiement === 'ligne' });
     $('valider').disabled = true;
     try {
@@ -216,7 +237,7 @@
   /* ---------- Suivi ---------- */
   const ETAPES = [['nouvelle', 'Commande reçue'], ['preparation', 'En préparation'], ['prete', 'Prête'], ['terminee', 'Remise']];
   function fini(c) {
-    if (c.demo || c.numero) { panier = []; $('note').value = ''; ecrire('client', { nom: $('nom').value, telephone: $('telephone').value }); $('utiliser').checked = false; majPanier(); chargerCompte(); }
+    if (c.demo || c.numero) { panier = []; $('note').value = ''; ecrire('client', Object.fromEntries(champs.map(k => [k, $(k).value]))); $('utiliser').checked = false; majPanier(); chargerCompte(); }
     if ($('panier').open) $('panier').close();
     $('s-etapes').innerHTML = '';
     if (c.demo) {
@@ -229,8 +250,8 @@
     } else {
       const i = ETAPES.findIndex(x => x[0] === c.statut);
       $('s-titre').textContent = `Commande n° ${c.numero}`;
-      $('s-texte').textContent = `${c.paye ? 'Payée' : 'À régler au comptoir' + (c.moyen ? ' (' + c.moyen.toLowerCase() + ')' : '')} : ${euro(c.total)}. ${c.heure ? `Retrait prévu à ${c.heure}.` : `Comptez environ ${SITE.delaiMinutes} minutes.`}${c.points ? ` Vous avez gagné ${c.points} points.` : ''}`;
-      $('s-etapes').innerHTML = ETAPES.map((x, j) => `<li class="${j <= i ? 'fait' : ''}">${x[1]}</li>`).join('');
+      $('s-texte').textContent = `${c.paye ? 'Payée' : 'À régler au comptoir' + (c.moyen ? ' (' + c.moyen.toLowerCase() + ')' : '')} : ${euro(c.total)}. ${c.heure ? `${c.mode === 'livraison' ? 'Livraison prévue' : 'Retrait prévu'} à ${c.heure}.` : `Comptez environ ${c.mode === 'livraison' && L ? L.delai : SITE.delaiMinutes} minutes.`}${c.points ? ` Vous avez gagné ${c.points} points.` : ''}`;
+      $('s-etapes').innerHTML = ETAPES.map((x, j) => `<li class="${j <= i ? 'fait' : ''}">${j === 3 && c.mode === 'livraison' ? 'Remise au coursier' : x[1]}</li>`).join('');
     }
     if (!$('suivi').open) $('suivi').showModal();
   }
@@ -257,7 +278,7 @@
     [...$('nav').children].find(a => a.hash === '#pizzas').insertAdjacentHTML('beforeend', '<b class="pastille">2<sup>e</sup> offerte</b>');
   }
   if (FID) { $('o-points-n').textContent = 'Cumulez des points à chaque commande'; $('o-points-t').textContent = $('f-regle').textContent = regle; }
-  $('l-offres').textContent = [OFFRES.pizza && `Pour 1 pizza achetée, une 2e est offerte : pour chaque paire, la moins chère est gratuite. Offre valable à emporter et sur place.${jusquau}`, FID && `${regle} Les points sont calculés sur le montant payé, ajoutés à la remise de la commande, et rendus en cas d’annulation. Ils ne sont pas échangeables contre de l’argent.`].filter(Boolean).join(' ') || 'Aucune offre en ce moment.';
+  $('l-offres').textContent = [OFFRES.pizza && `Pour 1 pizza achetée, une 2e est offerte : pour chaque paire, la moins chère est gratuite. Offre valable à emporter et sur place${L ? (L.pizza ? ', et en livraison' : ', pas en livraison') : ''}.${jusquau}`, FID && `${regle} Les points sont calculés sur le montant payé, ajoutés à la remise de la commande, et rendus en cas d’annulation. Ils ne sont pas échangeables contre de l’argent.`].filter(Boolean).join(' ') || 'Aucune offre en ce moment.';
   const GAGNE = { nouvelle: 'Reçue', preparation: 'En préparation', prete: 'Prête', terminee: 'Remise', annulee: 'Annulée' };
   function majPoints(t) {
     $('mes-points').textContent = compte ? 'Mon compte' : 'Se connecter';
@@ -327,6 +348,7 @@
   { const n = { cb: 'carte bleue', resto: 'carte resto', especes: 'espèces' }, l = SITE.moyens.map(m => n[m]).join(', ');
     $('bref-paiement').textContent = (SITE.carte ? 'En ligne ou au comptoir : ' : 'Au comptoir : ') + l; }
   $('faq-ligne').hidden = !SITE.carte; $('faq-resto').textContent = SITE.moyens.includes('resto') ? 'Oui, au comptoir, quand vous récupérez votre commande. Choisissez « Carte resto au comptoir » en commandant. La limite est de 25 € par jour.' : 'Non, pas pour le moment.';
+  if (L) $('bref-delai').previousElementSibling.textContent = 'À emporter, sur place ou livré';
   $('pied-adresse').textContent = SITE.adresse;
   const dest = encodeURIComponent(SITE.adresse || '');
   document.querySelectorAll('[data-itineraire]').forEach(x => { x.href = 'https://www.google.com/maps/dir/?api=1&destination=' + dest; x.target = '_blank'; x.rel = 'noopener'; });

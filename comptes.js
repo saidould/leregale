@@ -68,7 +68,7 @@ const client = (db, c) => db.clients.find(x => x.id === c.clientId);
 // Points gagnés quand la commande est remise au client, sur le montant après remises.
 function gagner(db, c) {
   const x = client(db, c); if (!x || c.pointsGagnes || !db.offres.fidelite.actif) return;
-  c.pointsGagnes = Math.floor(c.total / 100) * db.offres.fidelite.parEuro; x.points += c.pointsGagnes; x.vu = Date.now();
+  c.pointsGagnes = Math.floor((c.total - (c.frais || 0)) / 100) * db.offres.fidelite.parEuro; x.points += c.pointsGagnes; x.vu = Date.now();
 }
 function reprendre(db, c) { const x = client(db, c); if (x && c.pointsGagnes) x.points = Math.max(0, x.points - c.pointsGagnes); delete c.pointsGagnes; }
 // Commande annulée ou jamais payée : les points utilisés reviennent sur le compte.

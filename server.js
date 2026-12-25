@@ -21,6 +21,9 @@ if (fs.existsSync(FICHIER)) db = JSON.parse(fs.readFileSync(FICHIER, 'utf8')); /
 db.modifs ??= { prix: {}, rupture: {} }; db.stock ??= []; db.reglages ??= {}; db.recettes ??= {}; db.mouvements ??= []; db.clients ??= [];
 // Fidélité : 1 € = 1 point, 100 points = 5 € de remise. Réglable dans Gestion > Offres.
 db.offres ??= { pizza: { actif: true, du: '', au: '' }, fidelite: { actif: true, parEuro: 1, seuil: 100, valeur: 500 } };
+db.livraison ??= G.LIVRAISON;
+// Proposée seulement si le client peut payer en ligne : le coursier n'encaisse pas.
+const livraisonEnCours = () => { const { actif, ...l } = db.livraison; return actif && carteEnLigne() ? l : null; };
 function offresEnCours() {
   const { pizza: p, fidelite: f } = db.offres, auj = G.dateParis(Date.now());
   return { pizza: p.actif && (!p.du || auj >= p.du) && (!p.au || auj <= p.au), pizzaAu: p.au, fidelite: f.actif ? { parEuro: f.parEuro, seuil: f.seuil, valeur: f.valeur } : null };
@@ -36,7 +39,7 @@ function sauver() {
 // RGPD : le nom et le téléphone sont effacés 90 jours après la commande.
 function anonymiser() {
   const limite = Date.now() - 90 * 864e5; let n = 0;
-  for (const c of db.commandes) if (c.telephone && Date.parse(c.creee) < limite) { c.nom = 'Client'; c.telephone = ''; c.note = ''; n++; }
+  for (const c of db.commandes) if (c.telephone && Date.parse(c.creee) < limite) { c.nom = 'Client'; c.telephone = ''; c.note = ''; delete c.adresse; n++; }
   if (F.nettoyer(db) || n) sauver();
 }
 anonymiser(); setInterval(anonymiser, 864e5).unref();
@@ -64,7 +67,17 @@ function creerCommande(b, now = maintenant(), equipe = false) {
   const nom = texte(b.nom, 60) || (equipe ? 'Comptoir' : ''), telephone = texte(b.telephone, 20), note = texte(b.note, 200);
   if (nom.length < 2) throw new Refus('Indiquez votre nom.');
   if ((!equipe || telephone) && !/^(?:\+33|0)[1-9]\d{8}$/.test(telephone.replace(/[\s.-]/g, '').replace(/^0033/, '+33'))) throw new Refus('Indiquez un numéro de téléphone français valide.');
-  if (!['emporter', 'place'].includes(b.mode)) throw new Refus('Choisissez à emporter ou sur place.');
+  const L = b.mode === 'livraison' && !equipe ? livraisonEnCours() : null; let adresse;
+  if (b.mode === 'livraison' && !L) throw new Refus('La livraison n’est pas disponible.');
+  if (!['emporter', 'place', 'livraison'].includes(b.mode)) throw new Refus('Choisissez à emporter ou sur place.');
+  if (L) {
+    adresse = { rue: texte(b.adresse?.rue, 120), cp: texte(b.adresse?.cp, 5), ville: texte(b.adresse?.ville, 60), infos: texte(b.adresse?.infos, 120) };
+    if (adresse.rue.length < 5) throw new Refus('Indiquez le numéro et la rue.');
+    if (!L.codes.includes(adresse.cp)) throw new Refus(`Nous livrons seulement ici : ${L.codes.join(', ')}.`);
+    if (adresse.ville.length < 2) throw new Refus('Indiquez la ville.');
+    if (b.paiement !== 'ligne') throw new Refus('La livraison se paie en ligne, par carte bleue.');
+  }
+  const delai = L ? L.delai : config.delaiMinutes;
   if (!['ligne', 'comptoir'].includes(b.paiement)) throw new Refus('Choisissez un moyen de paiement.');
   if (b.paiement === 'ligne' && !carteEnLigne()) throw new Refus('Le paiement en ligne n’est pas disponible.');
   if (b.paiement === 'comptoir' && !(equipe && !b.moyen) && !config.moyens.includes(b.moyen)) throw new Refus('Choisissez un moyen de paiement.');
@@ -75,20 +88,22 @@ function creerCommande(b, now = maintenant(), equipe = false) {
     // Une heure passée de plus de 12 h est comprise comme « après minuit ».
     if (b.jour && now.date && ![now.date, G.plusJours(now.date, 1)].includes(b.jour)) throw new Refus('Choisissez à nouveau l’heure de retrait.', 409);
     const demain = b.jour && now.date ? b.jour !== now.date : m < now.minutes && now.minutes - m > 720;
-    if (!equipe && !demain && m < now.minutes + config.delaiMinutes) throw new Refus(`Choisissez une heure dans au moins ${config.delaiMinutes} minutes.`);
+    if (!equipe && !demain && m < now.minutes + delai) throw new Refus(`Choisissez une heure dans au moins ${delai} minutes.`);
     if (demain && now.date) heure += `, le ${G.plusJours(now.date, 1).slice(5).split('-').reverse().join('/')}`; // visible en cuisine et sur le ticket
     quand = { date: demain && now.date ? G.plusJours(now.date, 1) : now.date, jour: demain ? (now.jour + 1) % 7 : now.jour, minutes: m };
   }
   if (!equipe && config.fermetures.includes(quand.date)) throw new Refus('Le restaurant est exceptionnellement fermé ce jour-là.', 409);
   if (!equipe && !dansHoraires(config.horaires, quand)) throw new Refus(heure ? 'Le restaurant est fermé à cette heure.' : 'Le restaurant est fermé. Choisissez une heure de retrait.', 409);
+  if (L && !L.creneaux.some(([a, z]) => quand.minutes >= min(a) && quand.minutes <= min(z))) throw new Refus(`Livraison possible de ${L.creneaux.map(x => x.join(' à ')).join(' et de ')}. Choisissez une heure.`, 409);
   if (!Array.isArray(b.lignes) || !b.lignes.length || b.lignes.length > 40) throw new Refus('Votre panier est vide ou trop grand.');
   let lignes; try { lignes = b.lignes.map(MENU.calculer); } catch (e) { throw new Refus(e.message); }
   const offres = offresEnCours(), client = equipe ? F.parTel(db, telephone) : F.parJeton(db, b.jeton);
   if (b.utiliserPoints === true && !client) throw new Refus('Reconnectez-vous à votre compte pour utiliser vos points.', 409);
-  const { brut, remises, total, pointsUtilises } = MENU.totaux(lignes, { ...offres, points: b.utiliserPoints === true ? client.points : 0 });
+  const { brut, remises, sousTotal, total, pointsUtilises } = MENU.totaux(lignes, { ...offres, ...(L && { pizza: offres.pizza && L.pizza, frais: L.frais }), points: b.utiliserPoints === true ? client.points : 0 });
+  if (L && sousTotal < L.minimum) throw new Refus(`Livraison à partir de ${(L.minimum / 100).toFixed(2).replace('.', ',')} € de commande.`);
   if (b.paiement === 'ligne' && total < 50) throw new Refus('Pour ce montant, choisissez le paiement au comptoir.');
   if (Number.isInteger(b.totalAffiche) && b.totalAffiche !== total) throw new Refus('Les prix viennent de changer. Rechargez la page pour voir le nouveau total.', 409);
-  const c = { id: crypto.randomUUID(), numero: 0, creee: new Date().toISOString(), nom, telephone, note, mode: b.mode, heure, origine: equipe ? 'comptoir' : 'site', paiement: b.paiement, ...(b.paiement === 'comptoir' && b.moyen && { moyen: G.MOYENS[b.moyen] }), paye: false, statut: b.paiement === 'ligne' ? 'attente' : 'nouvelle', lignes, total, ...(remises.length && { brut, remises }), ...(client && { clientId: client.id, pointsUtilises }) };
+  const c = { id: crypto.randomUUID(), numero: 0, creee: new Date().toISOString(), nom, telephone, note, mode: b.mode, heure, origine: equipe ? 'comptoir' : 'site', paiement: b.paiement, ...(b.paiement === 'comptoir' && b.moyen && { moyen: G.MOYENS[b.moyen] }), paye: false, statut: b.paiement === 'ligne' ? 'attente' : 'nouvelle', lignes, total, ...(L && { adresse, frais: L.frais }), ...(remises.length && { brut, remises }), ...(client && { clientId: client.id, pointsUtilises }) };
   if (client) { client.points -= pointsUtilises; client.vu = Date.now(); }
   if (c.statut === 'nouvelle') { c.numero = ++db.numero; G.sortirStock(db, c); }
   db.commandes.push(c); sauver();
@@ -116,7 +131,7 @@ async function ouvrirPaiement(c) {
   const p = new URLSearchParams({ mode: 'payment', locale: 'fr', 'allowed_payment_method_types[0]': 'card', client_reference_id: c.id, 'metadata[commande]': c.id,
     success_url: `${SITE}/?commande=${c.id}`, cancel_url: `${SITE}/?annule=1`, expires_at: String(Math.floor(Date.now() / 1000) + 31 * 60) });
   // Stripe n'accepte pas de ligne négative : avec une remise, une seule ligne au montant final.
-  const lignes = c.remises ? [{ qte: 1, unitaire: c.total, nom: `Commande ${config.nom}`, details: [...c.lignes.map(l => `${l.qte} x ${l.nom}`), ...c.remises.map(r => r.nom)] }] : c.lignes;
+  const lignes = c.remises ? [{ qte: 1, unitaire: c.total, nom: `Commande ${config.nom}`, details: [...c.lignes.map(l => `${l.qte} x ${l.nom}`), ...c.remises.map(r => r.nom), ...(c.frais ? ['Livraison'] : [])] }] : c.frais ? [...c.lignes, { qte: 1, unitaire: c.frais, nom: 'Livraison', details: [] }] : c.lignes;
   lignes.forEach((l, i) => {
     const k = `line_items[${i}]`;
     p.set(`${k}[quantity]`, l.qte); p.set(`${k}[price_data][currency]`, 'eur'); p.set(`${k}[price_data][unit_amount]`, l.unitaire);
@@ -223,7 +238,7 @@ async function traiter(req, res) {
 
   if (chemin === '/mode.js' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': TYPES['.js'], 'Cache-Control': 'no-store' });
-    return res.end('window.SITE=' + JSON.stringify({ ...config, demo: false, test: !!E.MODE_TEST, ouvert: db.ouvert, modifs: db.modifs, offres: offresEnCours(), google: GOOGLE, carte: carteEnLigne() }).replace(/</g, '\\u003c'));
+    return res.end('window.SITE=' + JSON.stringify({ ...config, demo: false, test: !!E.MODE_TEST, ouvert: db.ouvert, modifs: db.modifs, offres: offresEnCours(), livraison: livraisonEnCours(), google: GOOGLE, carte: carteEnLigne() }).replace(/</g, '\\u003c'));
   }
   if (chemin === '/api/commandes' && req.method === 'POST') {
     limiter(req, 'commande', 10);
@@ -324,7 +339,7 @@ async function traiter(req, res) {
     try {
       if (req.method === 'GET') {
         if (chemin === '/api/gestion') return json({ nom: config.nom, test: !!E.MODE_TEST, ouvert: db.ouvert, aujourdhui: G.dateParis(Date.now()), modifs: db.modifs, stock: db.stock, recettes: db.recettes, mouvements: db.mouvements.slice(-100).reverse(), reglages: { horaires: config.horaires, moyens: config.moyens, delaiMinutes: config.delaiMinutes, fermetures: config.fermetures } });
-        if (chemin === '/api/gestion/offres') return json({ offres: db.offres, clients: db.clients.map(c => ({ id: c.id, email: c.email || '', nom: c.nom, telephone: c.telephone, adresse: c.adresse || '', google: !!c.google, points: c.points, vu: c.vu || c.cree })).sort((a, b) => b.vu - a.vu) });
+        if (chemin === '/api/gestion/offres') return json({ offres: db.offres, livraison: db.livraison, carte: carteEnLigne(), clients: db.clients.map(c => ({ id: c.id, email: c.email || '', nom: c.nom, telephone: c.telephone, adresse: c.adresse || '', google: !!c.google, points: c.points, vu: c.vu || c.cree })).sort((a, b) => b.vu - a.vu) });
         if (chemin === '/api/gestion/stats') return json(G.stats(db.commandes, du, au));
         if (chemin === '/api/gestion/commandes') { G.periode(du, au); return json(G.entre(db.commandes, du, au).reverse().map(({ session, ...c }) => c)); }
         if (chemin === '/api/gestion/sauvegarde') { res.setHeader('Content-Disposition', `attachment; filename="sauvegarde-${G.dateParis(Date.now())}.json"`); return json(db); }
@@ -335,6 +350,7 @@ async function traiter(req, res) {
         else if (b.action === 'reglages') db.reglages = G.reglages(b);
         else if (b.action === 'stock') G.modifierStock(db, b, MENU, crypto.randomUUID);
         else if (b.action === 'offres') db.offres = G.offres(b);
+        else if (b.action === 'livraison') db.livraison = G.livraison(b);
         else if (b.action === 'client') {
           const x = db.clients.find(c => c.id === b.id); if (!x) throw new Refus('Client introuvable.');
           if (b.type === 'points' && Number.isInteger(b.points) && b.points >= 0 && b.points <= 1e6) x.points = b.points;
@@ -371,4 +387,4 @@ const serveur = http.createServer((req, res) => {
   });
 });
 if (require.main === module) serveur.listen(PORT, () => console.log(`Site : ${SITE}\nCuisine : ${SITE}/cuisine\nPrise de commande : ${SITE}/commande\nGestion : ${SITE}/gestion\nPaiement en ligne : ${E.STRIPE_SECRET_KEY ? 'actif' : 'inactif (STRIPE_SECRET_KEY absente)'}`));
-module.exports = { serveur, dansHoraires, creerCommande, signatureValide, paiementsAbandonnes, config };
+module.exports = { serveur, dansHoraires, creerCommande, signatureValide, paiementsAbandonnes, config, db };

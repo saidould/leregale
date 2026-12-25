@@ -100,11 +100,17 @@
   <form id="commande" novalidate>
     <fieldset><legend>Votre repas</legend><div class="choix">
       <label><input type="radio" name="mode" id="m-emporter" value="emporter" checked><span>À emporter</span></label>
-      <label><input type="radio" name="mode" id="m-place" value="place"><span>Sur place</span></label></div></fieldset>
+      <label><input type="radio" name="mode" id="m-place" value="place"><span>Sur place</span></label>
+      <label id="opt-livraison" hidden><input type="radio" name="mode" id="m-livraison" value="livraison"><span>Livraison</span></label></div>
+      <div id="bloc-livraison" hidden><p id="info-livraison" class="petit"></p>
+        <label class="champ">Numéro et rue<input id="rue" autocomplete="address-line1" maxlength="120"></label>
+        <label class="champ">Code postal<input id="cp" inputmode="numeric" autocomplete="postal-code" maxlength="5"></label>
+        <label class="champ">Ville<input id="ville" autocomplete="address-level2" maxlength="60"></label>
+        <label class="champ">Étage, code, interphone (facultatif)<input id="infos" maxlength="120"></label></div></fieldset>
     <fieldset><legend>Quand ?</legend><div class="choix">
       <label><input type="radio" name="quand" id="q-asap" value="asap" checked><span>Dès que possible</span></label>
       <label><input type="radio" name="quand" id="q-heure" value="heure"><span>À une heure précise</span></label></div>
-      <label class="champ" id="bloc-heure" hidden>Heure de retrait<select id="heure"></select></label></fieldset>
+      <label class="champ" id="bloc-heure" hidden><span id="t-heure">Heure de retrait</span><select id="heure"></select></label></fieldset>
     <label class="champ">Nom<input id="nom" autocomplete="name" maxlength="60"></label>
     <label class="champ">Téléphone<input id="telephone" type="tel" autocomplete="tel" maxlength="20"></label>
     <label class="champ">Remarque (facultatif)<textarea id="note" rows="2" maxlength="200" placeholder="Sans oignon, bien cuit..."></textarea></label>
@@ -163,7 +169,7 @@
   <div class="tete"><h2 id="l-titre">Mentions légales</h2><button type="button" class="fermer" data-fermer aria-label="Fermer">×</button></div>
   <dl id="l-liste"></dl>
   <h3>Commandes</h3><p>Prix en euros, taxes comprises. La commande est ferme dès sa validation. S’agissant de repas préparés à la demande et périssables, le droit de rétractation ne s’applique pas (article L221-28 du Code de la consommation).</p>
-  <h3>Vos données</h3><p>Nom, téléphone et contenu de la commande servent à la préparer. Le nom et le téléphone sont effacés après 90 jours. Le paiement par carte est traité par Stripe : le restaurant ne voit jamais votre numéro de carte. Votre panier et vos coordonnées sont aussi gardés dans votre navigateur pour la prochaine commande. Le compte est facultatif. Il contient votre e-mail, vos points et, si vous les donnez, votre nom, votre téléphone et votre adresse. Votre mot de passe est chiffré : le restaurant ne peut pas le lire. Avec « Continuer avec Google », Google nous transmet seulement votre nom et votre e-mail. Vous pouvez supprimer votre compte à tout moment depuis « Mon compte », et il est effacé après 2 ans sans visite. Pour consulter ou supprimer vos données, contactez le restaurant.</p>
+  <h3>Vos données</h3><p>Nom, téléphone et contenu de la commande servent à la préparer. Pour une livraison, votre nom, votre téléphone et votre adresse sont transmis au coursier. Ces informations sont effacées de nos commandes après 90 jours. Le paiement par carte est traité par Stripe : le restaurant ne voit jamais votre numéro de carte. Votre panier et vos coordonnées sont aussi gardés dans votre navigateur pour la prochaine commande. Le compte est facultatif. Il contient votre e-mail, vos points et, si vous les donnez, votre nom, votre téléphone et votre adresse. Votre mot de passe est chiffré : le restaurant ne peut pas le lire. Avec « Continuer avec Google », Google nous transmet seulement votre nom et votre e-mail. Vous pouvez supprimer votre compte à tout moment depuis « Mon compte », et il est effacé après 2 ans sans visite. Pour consulter ou supprimer vos données, contactez le restaurant.</p>
   <h3>Offres et fidélité</h3><p id="l-offres"></p>
 </dialog>
 
