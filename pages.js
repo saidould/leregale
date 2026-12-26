@@ -4,7 +4,7 @@ const h = s => String(s ?? '').replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&l
 const json = o => JSON.stringify(o).replace(/</g, '\\u003c');
 const euro = c => (c / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
 const PAGES = {
-  '/pizzas-argenteuil': { rayon: 'pizzas', lien: 'Pizzas', titre: 'Pizzas à Argenteuil', texte: 'Pizzas à base de sauce tomate ou de crème, en taille Senior ou Mega, à emporter ou à manger sur place.' },
+  '/pizzas-argenteuil': { rayon: 'pizzas', lien: 'Pizzas', titre: 'Pizzas à Argenteuil', texte: 'Pizzas à base de sauce tomate ou de crème, en taille Mega, à emporter ou à manger sur place.' },
   '/tacos-argenteuil': { rayon: 'tacos', lien: 'Tacos', titre: 'Tacos à Argenteuil', texte: 'Tacos avec 1, 2 ou 3 viandes, sauce fromagère maison, frites et boisson comprise.' },
   '/burgers-argenteuil': { rayon: 'burgers', lien: 'Burgers', titre: 'Burgers à Argenteuil', texte: 'Burgers au steak, au poulet ou au poisson, servis en menu avec frites et boisson.' },
   '/kebab-sandwichs-argenteuil': { rayon: 'sandwichs', lien: 'Kebab et sandwichs', titre: 'Kebab et sandwichs à Argenteuil', texte: 'Kebab, steak, escalope et autres sandwichs, en pain maison ou en tortilla, servis en menu avec frites et boisson.' },

@@ -161,18 +161,21 @@ test('gestion : ventes à l’heure de Paris, sans les annulées ni les impayée
 const MENU = require('../public/menu.js');
 const pz = (id, format, qte = 1) => ({ id, format, qte, options: {} });
 test('2e pizza offerte : la moins chère de chaque paire', async () => {
+  const M = require('../public/menu.js'); assert.deepEqual(M.articles.saumon.formats.map(f => [f.id, f.prix]), [['mega', 1800]]);
+  S.db.modifs.prix = { 'reine/mega': 1000, 'saumon/mega': 1600 }; M.appliquer(S.db.modifs); // deux prix différents pour vérifier que la moins chère est offerte
   const t = (l, o = { pizza: true }) => MENU.totaux(l.map(MENU.calculer), o).total;
-  assert.equal(t([pz('reine', 'senior')]), 1000); assert.equal(t([pz('reine', 'senior', 2)]), 1000);
-  assert.equal(t([pz('reine', 'senior'), pz('saumon', 'mega')]), 1600); assert.equal(t([pz('reine', 'senior', 3)]), 2000);
-  assert.equal(t([pz('reine', 'senior', 2), pz('saumon', 'mega')]), 2600); assert.equal(t([pz('reine', 'senior', 2)], {}), 2000);
-  const j = await (await post('/api/commandes', cmd({ lignes: [pz('reine', 'senior', 2)] }))).json(); assert.equal(j.total, 1000);
-  await post('/api/commandes', cmd({ paiement: 'ligne', lignes: [pz('reine', 'senior', 2)] }));
+  assert.equal(t([pz('reine', 'mega')]), 1000); assert.equal(t([pz('reine', 'mega', 2)]), 1000);
+  assert.equal(t([pz('reine', 'mega'), pz('saumon', 'mega')]), 1600); assert.equal(t([pz('reine', 'mega', 3)]), 2000);
+  assert.equal(t([pz('reine', 'mega', 2), pz('saumon', 'mega')]), 2600); assert.equal(t([pz('reine', 'mega', 2)], {}), 2000);
+  const j = await (await post('/api/commandes', cmd({ lignes: [pz('reine', 'mega', 2)] }))).json(); assert.equal(j.total, 1000);
+  await post('/api/commandes', cmd({ paiement: 'ligne', lignes: [pz('reine', 'mega', 2)] }));
   assert.equal(recu.get('line_items[0][price_data][unit_amount]'), '1000'); assert.equal(recu.get('line_items[1][quantity]'), null);
   const of = (await lireG('/api/gestion/offres')).offres;
   await agir({ action: 'offres', ...of, pizza: { actif: true, du: '2020-01-01', au: '2020-01-02' } });
-  assert.equal((await (await post('/api/commandes', cmd({ lignes: [pz('reine', 'senior', 2)] }))).json()).total, 2000);
+  assert.equal((await (await post('/api/commandes', cmd({ lignes: [pz('reine', 'mega', 2)] }))).json()).total, 2000);
   assert.equal((await agir({ action: 'offres', ...of, fidelite: { ...of.fidelite, seuil: 0 } })).status, 400);
   await agir({ action: 'offres', ...of });
+  S.db.modifs.prix = {}; M.appliquer(S.db.modifs);
 });
 test('fidélité : compte, points gagnés à la remise, utilisés, puis rendus', async () => {
   const f = (b, j) => post('/api/compte', b, j ? { Authorization: 'Bearer ' + j } : {}), solde = async j => (await (await fetch(base + '/api/compte', { headers: { Authorization: 'Bearer ' + j } })).json()).points;

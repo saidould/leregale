@@ -19,7 +19,7 @@
 
   const menu = ['sauces', 'boisson'], sandwich = ['pain', 'sauces', 'boisson'];
   const un = (id, nom, prix, desc, img, options) => ({ id, nom, img, options, formats: [v('u', '', prix, desc)] });
-  const pizza = (id, nom, desc) => ({ id, nom, options: [], formats: [v('senior', 'Senior', 1000, desc), v('mega', 'Mega', 1600, desc)] });
+  const pizza = (id, nom, desc) => ({ id, nom, options: [], formats: [v('mega', 'Mega', 1800, desc)] });
 
   const categories = [
     { id: 'burgers', nom: 'Burgers', note: 'Servis en menu, avec frites et boisson.', articles: [
