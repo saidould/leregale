@@ -23,6 +23,12 @@ db.modifs ??= { prix: {}, rupture: {} }; db.stock ??= []; db.reglages ??= {}; db
 // Fidélité : 1 € = 1 point, 100 points = 5 € de remise. Réglable dans Gestion > Offres.
 db.offres ??= { pizza: { actif: true, du: '', au: '' }, fidelite: { actif: true, parEuro: 1, seuil: 100, valeur: 500 } };
 db.livraison ??= G.LIVRAISON;
+const PIZZAS = new Set(MENU.categories.find(c => c.id === 'pizzas').articles.flatMap(g => g.liste.map(a => a.id)));
+if (!db.pizzasDeuxTailles) { // une seule fois : nouveaux tarifs Senior et Mega, livraison des pizzas dès 18:00
+  db.pizzasDeuxTailles = true;
+  for (const k of Object.keys(db.modifs?.prix || {})) if (PIZZAS.has(k.split('/')[0])) delete db.modifs.prix[k];
+  db.livraison = { ...db.livraison, pizzaDes: '18:00', creneaux: db.livraison.creneaux.map(([a, z]) => [a === '18:30' ? '18:00' : a, z]) };
+}
 // Proposée seulement si le client peut payer en ligne : le coursier n'encaisse pas.
 const livraisonEnCours = () => { const { actif, ...l } = db.livraison; return actif && carteEnLigne() ? l : null; };
 function offresEnCours() {
@@ -101,6 +107,7 @@ function creerCommande(b, now = maintenant(), equipe = false) {
   const offres = offresEnCours(), client = equipe ? F.parTel(db, telephone) : F.parJeton(db, b.jeton);
   if (b.utiliserPoints === true && !client) throw new Refus('Reconnectez-vous à votre compte pour utiliser vos points.', 409);
   const { brut, remises, sousTotal, total, pointsUtilises } = MENU.totaux(lignes, { ...offres, ...(L && { pizza: offres.pizza && L.pizza, frais: L.frais }), points: b.utiliserPoints === true ? client.points : 0 });
+  if (L && L.pizzaDes && quand.minutes < min(L.pizzaDes) && lignes.some(l => PIZZAS.has(l.id))) throw new Refus(`Les pizzas sont livrées à partir de ${L.pizzaDes}. Choisissez une heure plus tard, ou le retrait.`, 409);
   if (L && sousTotal < L.minimum) throw new Refus(`Livraison à partir de ${(L.minimum / 100).toFixed(2).replace('.', ',')} € de commande.`);
   if (b.paiement === 'ligne' && total < 50) throw new Refus('Pour ce montant, choisissez le paiement au comptoir.');
   if (Number.isInteger(b.totalAffiche) && b.totalAffiche !== total) throw new Refus('Les prix viennent de changer. Rechargez la page pour voir le nouveau total.', 409);

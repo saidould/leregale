@@ -55,12 +55,13 @@ function reglages(b) {
 }
 
 // Livraison par un coursier extérieur, payée en ligne.
-const LIVRAISON = { actif: false, codes: ['95100'], frais: 690, minimum: 2500, delai: 45, creneaux: [['11:30', '14:00'], ['18:30', '22:30']], pizza: false };
+const LIVRAISON = { actif: false, codes: ['95100'], frais: 690, minimum: 2500, delai: 45, creneaux: [['11:30', '14:00'], ['18:00', '22:30']], pizza: false, pizzaDes: '18:00' };
 function livraison(b) {
   const entier = (x, a, z, m) => Number.isInteger(x) && x >= a && x <= z ? x : erreur(m);
   if (!Array.isArray(b.codes) || !b.codes.length || b.codes.length > 20 || !b.codes.every(c => typeof c === 'string' && /^\d{5}$/.test(c))) erreur('Indiquez au moins un code postal à 5 chiffres.');
   if (!Array.isArray(b.creneaux) || !b.creneaux.length || b.creneaux.length > 3 || !b.creneaux.every(x => Array.isArray(x) && x.length === 2 && x.every(h => /^([01]\d|2[0-3]):[0-5]\d$/.test(h)) && x[0] < x[1])) erreur('Horaires de livraison invalides : la fin doit être après le début.');
-  return { actif: b.actif === true, codes: [...new Set(b.codes)], frais: entier(b.frais, 0, 3000, 'Les frais doivent être entre 0 et 30 €.'), minimum: entier(b.minimum, 0, 20000, 'Le minimum doit être entre 0 et 200 €.'), delai: entier(b.delai, 15, 180, 'Le temps de livraison doit être entre 15 et 180 minutes.'), creneaux: b.creneaux.map(([a, z]) => [a, z]), pizza: b.pizza === true };
+  if (b.pizzaDes && !/^([01]\d|2[0-3]):[0-5]\d$/.test(b.pizzaDes)) erreur('Heure de livraison des pizzas invalide.');
+  return { actif: b.actif === true, codes: [...new Set(b.codes)], frais: entier(b.frais, 0, 3000, 'Les frais doivent être entre 0 et 30 €.'), minimum: entier(b.minimum, 0, 20000, 'Le minimum doit être entre 0 et 200 €.'), delai: entier(b.delai, 15, 180, 'Le temps de livraison doit être entre 15 et 180 minutes.'), creneaux: b.creneaux.map(([a, z]) => [a, z]), pizza: b.pizza === true, pizzaDes: b.pizzaDes || '' };
 }
 
 function modifierCarte(MENU, modifs, b) {

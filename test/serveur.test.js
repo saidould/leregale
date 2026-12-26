@@ -161,7 +161,7 @@ test('gestion : ventes à l’heure de Paris, sans les annulées ni les impayée
 const MENU = require('../public/menu.js');
 const pz = (id, format, qte = 1) => ({ id, format, qte, options: {} });
 test('2e pizza offerte : la moins chère de chaque paire', async () => {
-  const M = require('../public/menu.js'); assert.deepEqual(M.articles.saumon.formats.map(f => [f.id, f.prix]), [['mega', 1800]]);
+  const M = require('../public/menu.js'); assert.deepEqual(M.articles.saumon.formats.map(f => [f.id, f.prix]), [['senior', 1800], ['mega', 2400]]);
   S.db.modifs.prix = { 'reine/mega': 1000, 'saumon/mega': 1600 }; M.appliquer(S.db.modifs); // deux prix différents pour vérifier que la moins chère est offerte
   const t = (l, o = { pizza: true }) => MENU.totaux(l.map(MENU.calculer), o).total;
   assert.equal(t([pz('reine', 'mega')]), 1000); assert.equal(t([pz('reine', 'mega', 2)]), 1000);
@@ -300,7 +300,10 @@ test('livraison : cachée par défaut, adresse, minimum, frais, offre pizza et p
     assert.throws(() => c({}, { ...midi, minutes: 960 }), /Livraison possible/); assert.throws(() => c({ heure: '12:30', jour: midi.date }), /45 minutes/);
     assert.equal(c({ heure: '19:00', jour: midi.date }, { ...midi, minutes: 960 }).heure, '19:00');
     const p = require('../public/menu.js').categories.find(x => x.id === 'pizzas').articles[0].liste[0], pizzas = [{ id: p.id, format: p.formats.at(-1).id, qte: 4, options: {} }];
-    assert.equal(c({ lignes: pizzas }).remises, undefined); assert.ok(c({ lignes: pizzas, mode: 'emporter' }).remises.length);
+    assert.throws(() => c({ lignes: pizzas }), /pizzas sont livrées à partir de 18:00/);
+    const soir = { ...midi, minutes: 1080 }; assert.equal(c({ lignes: pizzas, heure: '19:00', jour: midi.date }).heure, '19:00');
+    assert.throws(() => c({ lignes: pizzas, heure: '13:30', jour: midi.date }), /18:00/); assert.throws(() => G.livraison({ ...G.LIVRAISON, pizzaDes: 'x' }));
+    assert.equal(c({ lignes: pizzas }, soir).remises, undefined); assert.ok(c({ lignes: pizzas, mode: 'emporter' }).remises.length);
     const r = await post('/api/commandes', cmd({ mode: 'livraison', paiement: 'ligne', adresse, heure: undefined })); assert.ok([201, 409].includes(r.status));
     if (r.status === 201) { let s = 0; for (let i = 0; recu.get(`line_items[${i}][quantity]`); i++) s += recu.get(`line_items[${i}][quantity]`) * recu.get(`line_items[${i}][price_data][unit_amount]`); assert.equal(s, 3370); const pub = await (await fetch(base + '/api/commandes/' + (await r.json()).id)).json(); assert.equal(pub.adresse, undefined); }
     E.MODE_TEST = ''; assert.equal((await mode()).livraison, null);

@@ -35,7 +35,7 @@
   document.querySelector('.p-pizzas em').textContent = prixPizzas;
   document.querySelector('.p-assiette em').textContent = `Frites et boisson, ${euro(min(MENU.articles.assiette))}`;
   $('carte').innerHTML = MENU.categories.map(c => `<section class="rayon" id="${c.id}">
-    ${c.id === 'pizzas' ? `<div class="banniere"><div><h2>${esc(c.nom)}</h2><p>${prixPizzas}</p></div><img src="img/hero-pizza1.webp" alt="" loading="lazy"></div>` : `<h2>${esc(c.nom)}</h2>${c.note ? `<p class="note">${esc(c.note)}</p>` : ''}`}
+    ${c.id === 'pizzas' ? `<div class="banniere"><div><h2>${esc(c.nom)}</h2><p>${prixPizzas}</p>${SITE.livraison?.pizzaDes ? `<p>Livraison des pizzas à partir de ${SITE.livraison.pizzaDes}</p>` : ''}</div><img src="img/hero-pizza1.webp" alt="" loading="lazy"></div>` : `<h2>${esc(c.nom)}</h2>${c.note ? `<p class="note">${esc(c.note)}</p>` : ''}`}
     ${c.articles[0].liste ? c.articles.map(g => `<div class="groupe"><h3>${esc(g.titre)}</h3><div class="pizzas">${g.liste.map(pizza(g.photo)).join('')}</div></div>`).join('') + '<p class="petit">Photos d’illustration : la garniture change selon la pizza.</p>'
       : `<div class="grille">${c.articles.map(fiche).join('')}</div>`}</section>`).join('');
   const plats = c => c.articles.flatMap(a => a.liste || [a]);
@@ -76,10 +76,10 @@
   let versPanier = false;
   function ouvrirDeuxieme(depuisPanier) {
     versPanier = !!depuisPanier || !large.matches;
-    const p = toutes.flatMap(a => a.formats.map(f => f.prix)), egal = p.every(x => x === p[0]);
-    $('d-texte').textContent = egal ? 'Elle est offerte. Vous pouvez reprendre la même ou en choisir une autre.' : 'La moins chère des deux est offerte. Vous pouvez reprendre la même ou en choisir une autre.';
-    $('d-liste').innerHTML = MENU.categories.find(c => c.id === 'pizzas').articles.map(g => `<h3>${esc(g.titre)}</h3><div>${g.liste.filter(a => !a.epuise).flatMap(a => a.formats.map(f =>
-      `<button type="button" data-id="${a.id}" data-format="${f.id}"><img src="img/${g.photo}.webp" alt="" width="260" height="260"><span><b>${esc(a.nom)}${a.formats.length > 1 ? ' ' + esc(f.nom) : ''}</b><small>${esc(a.formats[0].desc)}</small></span><i>${egal ? 'Offerte' : euro(f.prix)}</i></button>`)).join('')}</div>`).join('');
+    const avant = total(), cout = (a, f) => { panier.push({ id: a.id, format: f.id, qte: 1, options: {} }); const x = total() - avant; panier.pop(); return x > 0 ? `+ ${euro(x)}` : 'Offerte'; };
+    $('d-texte').textContent = 'La moins chère des deux est offerte. Vous pouvez reprendre la même ou en choisir une autre.';
+    $('d-liste').innerHTML = MENU.categories.find(c => c.id === 'pizzas').articles.map(g => `<h3>${esc(g.titre)}</h3><div>${g.liste.filter(a => !a.epuise).map(a => `<div class="d-carte"><img src="img/${g.photo}.webp" alt="" width="260" height="260"><span><b>${esc(a.nom)}</b><small>${esc(a.formats[0].desc)}</small></span><p>${a.formats.map(f =>
+      `<button type="button" data-id="${a.id}" data-format="${f.id}" aria-label="${esc(a.nom)} ${esc(f.nom)}, ${cout(a, f)}">${esc(f.nom)} <b>${cout(a, f)}</b></button>`).join('')}</p></div>`).join('')}</div>`).join('');
     $('panier').close(); $('deuxieme').showModal(); $('deuxieme').scrollTop = 0;
   }
   $('d-liste').addEventListener('click', e => {
@@ -187,22 +187,24 @@
     const lignes = panier.map((l, i) => { const c = MENU.calculer(l); return `<div class="ligne"><div><strong>${esc(c.nom)}</strong><b>${euro(c.total)}</b></div>${c.details.length ? `<p>${c.details.map(esc).join('<br>')}</p>` : ''}
       <div><span>${MENU.articles[l.id].options.length ? `<button type="button" class="lien" data-modif="${i}">Modifier</button>` : ''}<button type="button" class="lien" data-retirer="${i}">Retirer</button></span>
       <div class="qte"><button type="button" data-i="${i}" data-q="-1" aria-label="Un de moins">−</button><output>${l.qte}</output><button type="button" data-i="${i}" data-q="1" aria-label="Un de plus">+</button></div></div></div>`; }).join('');
-    const somme = `${T.remises.map(r => `<p class="remise"><span>${esc(r.nom)}</span><span>−${euro(r.montant)}</span></p>`).join('')}${T.pizzaSeule ? '<button type="button" class="astuce choix2" data-deuxieme><span>2e pizza offerte</span><b>Choisir ma pizza</b></button>' : ''}${livre() ? `<p class="total frais"><span>Livraison</span><span>${euro(L.frais)}</span></p>${OFFRES.pizza && !L.pizza ? '<p class="petit">La 2e pizza offerte est réservée au retrait et sur place.</p>' : ''}${T.sousTotal < L.minimum ? `<p class="astuce">Livraison dès ${euro(L.minimum)} : il manque ${euro(L.minimum - T.sousTotal)}.</p>` : ''}` : ''}<p class="total"><span>Total</span><span>${euro(t)}</span></p>`;
+    const somme = `${T.remises.map(r => `<p class="remise"><span>${esc(r.nom)}</span><span>−${euro(r.montant)}</span></p>`).join('')}${T.pizzaSeule ? '<button type="button" class="astuce choix2" data-deuxieme><span>2e pizza offerte</span><b>Choisir ma pizza</b></button>' : ''}${livre() ? `<p class="total frais"><span>Livraison</span><span>${euro(L.frais)}</span></p>${OFFRES.pizza && !L.pizza ? '<p class="petit">La 2e pizza offerte est réservée au retrait et sur place.</p>' : ''}${pizzaTot() ? `<p class="astuce">Les pizzas sont livrées à partir de ${L.pizzaDes}. Choisissez votre heure ci-dessous.</p>` : ''}${T.sousTotal < L.minimum ? `<p class="astuce">Livraison dès ${euro(L.minimum)} : il manque ${euro(L.minimum - T.sousTotal)}.</p>` : ''}` : ''}<p class="total"><span>Total</span><span>${euro(t)}</span></p>`;
     $('lignes').innerHTML = n ? lignes + propose() + somme : '<div class="vide"><p>Votre panier est vide.</p><button type="button" class="btn noir" data-fermer>Voir la carte</button></div>';
     $('resume').innerHTML = `<h2>Votre commande</h2>${n ? `<div class="defile">${lignes}</div>${somme}<button type="button" class="btn jaune large" data-finir>Finaliser la commande</button>` : '<p class="creux">Votre panier est vide. Choisissez un plat pour commencer.</p>'}`;
+    if (livre()) majHeures();
     majPoints(t); majValider();
   }
   const choisi = n => document.querySelector(`input[name="${n}"]:checked`).value;
   const majValider = () => { $('valider').textContent = (choisi('paiement') === 'ligne' ? 'Payer ' : 'Commander et payer au comptoir : ') + euro(total()); $('bloc-heure').hidden = choisi('quand') !== 'heure';
     const r = choisi('paiement') === 'resto'; $('info-resto').hidden = !r; if (r) $('info-resto').textContent = total() > 2500 ? `Les cartes resto sont limitées à 25 € par jour : il restera au moins ${euro(total() - 2500)} à payer autrement au comptoir.` : 'Présentez votre carte resto au comptoir. Limite : 25 € par jour.'; };
   // Heures de retrait possibles aujourd'hui et demain, à l'heure de Paris, tous les quarts d'heure.
+  const pizzaTot = () => livre() && !!L.pizzaDes && panier.some(l => toutes.some(a => a.id === l.id)); // pizzas livrées seulement à partir d'une heure
   function majHeures() {
     const jours = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'], H = SITE.horaires || {}, libre = !Object.values(H).some(x => x.length);
     const t = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value]));
     const m = x => +x.slice(0, 2) * 60 + +x.slice(3), ici = +t.hour * 60 + +t.minute, date = d => new Date(Date.UTC(t.year, t.month - 1, +t.day + d));
     const ouvert = (d, n) => { const j = date(d).getUTCDay(), p = i => H[jours[(i + 7) % 7]] || [];
       return !SITE.fermetures?.includes(date(d).toISOString().slice(0, 10)) && (libre || p(j).some(([a, b]) => m(b) > m(a) ? n >= m(a) && n < m(b) : n >= m(a)) || p(j - 1).some(([a, b]) => m(b) <= m(a) && n < m(b))); };
-    const avant = $('heure').value, delai = livre() ? L.delai : SITE.delaiMinutes, permis = n => !livre() || L.creneaux.some(([a, b]) => n >= m(a) && n <= m(b));
+    const avant = $('heure').value, delai = livre() ? L.delai : SITE.delaiMinutes, permis = n => !livre() || L.creneaux.some(([a, b]) => n >= m(a) && n <= m(b)) && !(pizzaTot() && n < m(L.pizzaDes));
     $('heure').innerHTML = ['Aujourd’hui', 'Demain'].map((nom, d) => { let o = '';
       for (let n = 0; n < 1440; n += 15) if ((d || n > ici + delai) && ouvert(d, n) && permis(n) && (n < delai || ouvert(d, n - delai))) { const x = `${String(n / 60 | 0).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`; o += `<option value="${date(d).toISOString().slice(0, 10)} ${x}">${nom} à ${x}</option>`; }
       return o && `<optgroup label="${nom}">${o}</optgroup>`; }).join('');
@@ -238,7 +240,7 @@
   document.querySelectorAll('input[name="mode"]').forEach(x => x.addEventListener('change', majMode));
   if (L) {
     $('opt-livraison').hidden = false; $('cp').value ||= L.codes[0]; if (L.codes[0] === '95100') $('ville').value ||= 'Argenteuil';
-    $('info-livraison').textContent = `${euro(L.frais)} de livraison, dès ${euro(L.minimum)} de commande. Zone : ${L.codes.join(', ')}. De ${L.creneaux.map(x => x.join(' à ')).join(' et de ')}. Comptez environ ${L.delai} minutes. Paiement en ligne par carte bleue.`;
+    $('info-livraison').textContent = `${euro(L.frais)} de livraison, dès ${euro(L.minimum)} de commande. Zone : ${L.codes.join(', ')}. De ${L.creneaux.map(x => x.join(' à ')).join(' et de ')}.${L.pizzaDes ? ` Pizzas livrées à partir de ${L.pizzaDes}.` : ''} Comptez environ ${L.delai} minutes. Paiement en ligne par carte bleue.`;
   }
 
   const refuser = (m, champ) => { $('erreur').textContent = m; $('erreur').hidden = false; if (champ) $(champ).focus(); else $('erreur').scrollIntoView({ block: 'center' }); };
