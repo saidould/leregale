@@ -309,7 +309,9 @@ test('livraison : cachée par défaut, adresse, minimum, frais, offre pizza et p
 test('écrans menu : photos, prix, ruptures et offre à jour, publics', async () => {
   const lire = async n => { const r = await fetch(base + '/ecran' + n); assert.equal(r.status, 200); const t = await r.text(); assert.doesNotMatch(t, /undefined|NaN/); assert.match(t, /noindex/); return t; };
   assert.match(await lire(''), /ecran4/); assert.match(await lire(3), /1 achetée/); assert.equal((await fetch(base + '/ecran5')).status, 404);
-  const n = t => t.split('data-v=').length - 1; assert.equal(n(await lire(1)), 7); assert.equal(n(await lire(2)), 11); assert.equal(n(await lire(4)), 11);
+  const n = t => t.split('data-v=').length - 1;
+  for (const k of [1, 2, 4]) { const t = await lire(k); assert.equal(t.split('class="mini"').length, t.split('class="ligne').length); } // une photo par plat
+  assert.equal((await lire(1)).split('/ecran/v-').length - 1, 10); assert.equal(n(await lire(1)), 7); assert.equal(n(await lire(2)), 11); assert.equal(n(await lire(4)), 11);
   for (const k of [1, 2, 3, 4]) for (const [, u] of (await lire(k)).matchAll(/src="([^"]+)"/g)) assert.equal((await fetch(base + u)).status, 200, u);
   const M = require('../public/menu.js'); M.appliquer({ prix: {}, rupture: { cheese: true } });
   try { const t = await lire(1); assert.match(t, /Épuisé/); assert.equal(n(t), 6); } finally { M.appliquer({ prix: {}, rupture: {} }); }
