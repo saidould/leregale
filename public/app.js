@@ -88,6 +88,19 @@
   });
   $('deuxieme').addEventListener('close', () => { if (versPanier) ouvrirPanier(); });
 
+  /* ---------- Images des choix : photos, et dessins pour les sauces et boissons ---------- */
+  const PHOTOS = { 'Pain maison': 'maison', 'Avec 1 pain maison': 'maison', Tortilla: 'tortilla', 'Chicken curry': 'curry', Chicken: 'curry', Nuggets: 'nuggets', 'Chicken tandoori': 'tandoori', 'Chicken mixte': 'mixte', Kebab: 'kebab', 'Steak haché': 'steak', Steak: 'steak', Merguez: 'merguez', 'Cordon bleu': 'cordon', Tenders: 'tenders', 'Poulet pané': 'pane', Escalope: 'escalope', Mozzarella: 'mozzarella', Champignon: 'champignon', 'Chèvre': 'chevre', Boursin: 'boursin', Raclette: 'raclette', Reblochon: 'reblochon', 'Œuf': 'oeuf', Lardon: 'lardon', Chorizo: 'chorizo', 'Jambon de dinde': 'jambon', '3 fromages': 'raclette', Thon: 'thon' };
+  // Couleur de la sauce, puis couleur des herbes ou épices s'il y en a.
+  const SAUCES = { Biggy: ['#eda57c', '#b5532f'], 'Cheesy Easy': ['#f9b52b'], Blanche: ['#faf6ea', '#5f8f3e'], 'Samouraï': ['#ee7a3b', '#b8321a'], Curry: ['#e3ad1e', '#a87408'], Marocaine: ['#cf5a2c', '#7d2a12'], Andalouse: ['#ec9360', '#c0392b'], 'Algérienne': ['#dd8f3a', '#8f4a16'], Mayonnaise: ['#fbeeb4'], 'Chili Thaï': ['#dd3a20', '#ffd27a'], Ketchup: ['#c3161c'], Fish: ['#f6f3df', '#7c9a3a'], Barbecue: ['#5b2416'], Moutarde: ['#d9a514'], Poivre: ['#cbb08a', '#3a2c20'] };
+  const BOISSONS = { 'Coca-Cola': '#d3121d', 'Coca-Cola Zéro': '#1b1b1b', Orangina: '#f6921e', 'Ice Tea': '#e2b33c', Eau: '' };
+  const sauce = ([c, e]) => `<svg viewBox="0 0 80 56" aria-hidden="true"><path d="M10 20 17 48q1 5 7 5h32q6 0 7-5l7-28z" fill="#e9e4da"/><path d="M10 20 17 48q1 5 7 5h6L22 20z" fill="#fff" opacity=".7"/><ellipse cx="40" cy="20" rx="32" ry="13" fill="#cfc8ba"/><ellipse cx="40" cy="20" rx="28.5" ry="10.5" fill="${c}"/><path d="M20 19q9-8 20-4t19 0q-6 9-18 6t-21-2z" fill="#fff" opacity=".28"/>${e ? [[24, 22], [31, 16], [38, 25], [46, 18], [54, 23], [59, 18], [43, 13]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.7" fill="${e}"/>`).join('') : ''}</svg>`;
+  const boisson = c => c ? `<svg viewBox="0 0 80 56" aria-hidden="true"><path d="M27 7h26l3 5v33l-4 7H28l-4-7V12z" fill="${c}"/><path d="M28 12h5v36h-3l-2-4z" fill="#fff" opacity=".4"/><path d="M27 7h26l3 5H24zM24 46h32l-4 6H28z" fill="#c9ccd0"/></svg>`
+    : '<svg viewBox="0 0 80 56" aria-hidden="true"><path d="M36 7h8v6q7 4 7 11v25q0 4-4 4H33q-4 0-4-4V24q0-7 7-11z" fill="#bfe3f5"/><path d="M29 28h22v12H29z" fill="#2f86c5"/><path d="M35 3h10v6H35z" fill="#2f86c5"/><path d="M32 20h3v30h-3z" fill="#fff" opacity=".7"/></svg>';
+  const image = (g, nom) => { const o = (x, k) => Object.hasOwn(x, k);
+    if (g === 'sauces') return o(SAUCES, nom) ? sauce(SAUCES[nom]) : '';
+    if (g === 'boisson') return o(BOISSONS, nom) ? boisson(BOISSONS[nom]) : '';
+    return o(PHOTOS, nom) ? `<img src="img/c-${PHOTOS[nom]}.webp" alt="" loading="lazy">` : ''; };
+
   /* ---------- Composition d'un article ---------- */
   let en = null;
   function ouvrirProduit(a, format, index = -1) {
@@ -100,8 +113,8 @@
       ${a.img ? `<img class="grande" src="img/${a.img}.webp" alt="" width="960" height="720">` : ''}
       ${a.formats.length > 1 ? `<fieldset><legend>Format</legend><div class="choix rangs">${a.formats.map(x => `<label><input type="radio" name="format" value="${x.id}" ${x === f ? 'checked' : ''}><span><span>${esc(x.nom)}${x.desc ? `<small>${esc(x.desc)}</small>` : ''}</span><b>${euro(x.prix)}</b></span></label>`).join('')}</div></fieldset>` : ''}
       <p class="desc" id="p-desc"></p>
-      ${a.options.map(gid => { const g = MENU.groupes[gid]; return `<fieldset data-g="${gid}"><legend>${esc(g.nom)} <small></small></legend><div class="choix">${g.choix.map(ch =>
-        `<label><input type="${g.min === 1 && g.max === 1 && !g.selonFormat ? 'radio' : 'checkbox'}" name="${gid}" value="${esc(ch.nom)}" ${(l.options[gid] || []).includes(ch.nom) ? 'checked' : ''} ${ch.epuise ? 'disabled data-fin' : ''}><span>${esc(ch.nom)}${ch.epuise ? ' (épuisé)' : ''}${ch.prix ? ` <b>+${euro(ch.prix)}</b>` : ''}</span></label>`).join('')}</div></fieldset>`; }).join('')}
+      ${a.options.map(gid => { const g = MENU.groupes[gid]; return `<fieldset data-g="${gid}"><legend>${esc(g.nom)} <small></small></legend><div class="choix cartes">${g.choix.map(ch =>
+        `<label><input type="${g.min === 1 && g.max === 1 && !g.selonFormat ? 'radio' : 'checkbox'}" name="${gid}" value="${esc(ch.nom)}" ${(l.options[gid] || []).includes(ch.nom) ? 'checked' : ''} ${ch.epuise ? 'disabled data-fin' : ''}><span>${image(gid, ch.nom)}<em>${esc(ch.nom)}${ch.epuise ? ' (épuisé)' : ''}</em>${ch.prix ? ` <b>+${euro(ch.prix)}</b>` : ''}</span></label>`).join('')}</div></fieldset>`; }).join('')}
       <div class="pied"><div class="qte"><button type="button" data-q="-1" aria-label="Moins">−</button><output id="p-qte"></output><button type="button" data-q="1" aria-label="Plus">+</button></div>
       <button class="btn rouge">${index >= 0 ? 'Modifier' : 'Ajouter'} <span id="p-prix"></span></button></div>`;
     majProduit();
