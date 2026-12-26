@@ -210,7 +210,9 @@
       return o && `<optgroup label="${nom}">${o}</optgroup>`; }).join('');
     if ([...$('heure').options].some(o => o.value === avant)) $('heure').value = avant;
     const vite = document.querySelector('input[name="quand"]:not(#q-heure)'), en = ouvert(0, ici) && permis(ici);
-    vite.disabled = !en; vite.parentElement.hidden = !en; if (!en) $('q-heure').checked = true; // fermé : on commande pour plus tard
+    // L'heure n'est demandée que si la commande ne peut pas partir tout de suite.
+    (en ? vite : $('q-heure')).checked = true; $('bloc-heure').hidden = en;
+    $('q-texte').textContent = en ? `Dès que possible, dans environ ${delai} minutes.` : livre() ? 'Pas de livraison en ce moment. Choisissez votre heure.' : 'Le restaurant est fermé en ce moment. Choisissez votre heure.';
   }
   const ouvrirPanier = () => { majHeures(); majValider(); if (!$('panier').open) $('panier').showModal(); };
   $('ouvrir-panier').onclick = $('barre').onclick = ouvrirPanier;

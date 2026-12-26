@@ -73,7 +73,7 @@
   <section class="bande" id="questions">
     <h2>Questions fréquentes</h2>
     <div>
-      <details><summary>Puis-je choisir mon heure de retrait&nbsp;?</summary><p>Oui. Au moment de valider, choisissez « À une heure précise ». Sinon, la commande est préparée dès que possible.</p></details>
+      <details><summary>Puis-je choisir mon heure de retrait&nbsp;?</summary><p>Quand le restaurant est ouvert, votre commande est préparée dès que possible. Quand il est fermé, vous choisissez votre heure pour l’ouverture suivante.</p></details>
       <details><summary>Acceptez-vous les cartes resto&nbsp;?</summary><p id="faq-resto"></p></details>
       <details id="faq-ligne"><summary>Le paiement en ligne est-il sécurisé&nbsp;?</summary><p>Oui. Vous payez sur la page de Stripe, un prestataire de paiement spécialisé. Le restaurant ne voit jamais votre numéro de carte.</p></details>
       <details><summary>Où trouver les allergènes&nbsp;?</summary><p>La liste est disponible au restaurant. En cas d’allergie, renseignez-vous avant de commander.</p></details>
@@ -113,7 +113,7 @@
         <label class="champ">Code postal<input id="cp" inputmode="numeric" autocomplete="postal-code" maxlength="5"></label>
         <label class="champ">Ville<input id="ville" autocomplete="address-level2" maxlength="60"></label>
         <label class="champ">Étage, code, interphone (facultatif)<input id="infos" maxlength="120"></label></div></fieldset>
-    <fieldset><legend>Quand ?</legend><div class="choix">
+    <fieldset><legend>Quand ?</legend><p id="q-texte"></p><div hidden>
       <label><input type="radio" name="quand" id="q-asap" value="asap" checked><span>Dès que possible</span></label>
       <label><input type="radio" name="quand" id="q-heure" value="heure"><span>À une heure précise</span></label></div>
       <label class="champ" id="bloc-heure" hidden><span id="t-heure">Heure de retrait</span><select id="heure"></select></label></fieldset>
