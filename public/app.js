@@ -148,6 +148,14 @@
     if (d) d.qte += l.qte; else panier.push(l);
     majPanier();
   }
+  // Desserts proposés dans le panier, tant que le client n'en a pas pris.
+  const DESSERTS = MENU.categories.find(c => c.id === 'desserts').articles;
+  function propose() {
+    if (panier.some(l => DESSERTS.some(a => a.id === l.id))) return '';
+    const p = DESSERTS.filter(a => !a.epuise).flatMap(a => a.formats.map(f => { const nom = a.formats.length > 1 ? `${a.nom} ${f.nom}` : a.nom;
+      return `<button type="button" data-dessert="${a.id}" data-format="${f.id}" aria-label="Ajouter ${esc(nom)}, ${euro(f.prix)}"><img src="img/mini-${a.img}.webp" alt=""><span>${esc(nom)}</span><b>+ ${euro(f.prix)}</b></button>`; }));
+    return p.length ? `<div class="desserts"><h3>Un dessert avec ça ?</h3><div>${p.join('')}</div></div>` : '';
+  }
   function majPanier() {
     ecrire('panier', panier);
     const n = nombre(), T = calcul(), t = T.total;
@@ -158,7 +166,7 @@
       <div><span>${MENU.articles[l.id].options.length ? `<button type="button" class="lien" data-modif="${i}">Modifier</button>` : ''}<button type="button" class="lien" data-retirer="${i}">Retirer</button></span>
       <div class="qte"><button type="button" data-i="${i}" data-q="-1" aria-label="Un de moins">−</button><output>${l.qte}</output><button type="button" data-i="${i}" data-q="1" aria-label="Un de plus">+</button></div></div></div>`; }).join('');
     const somme = `${T.remises.map(r => `<p class="remise"><span>${esc(r.nom)}</span><span>−${euro(r.montant)}</span></p>`).join('')}${T.pizzaSeule ? '<p class="astuce">Ajoutez une 2e pizza : elle est offerte.</p>' : ''}${livre() ? `<p class="total frais"><span>Livraison</span><span>${euro(L.frais)}</span></p>${OFFRES.pizza && !L.pizza ? '<p class="petit">La 2e pizza offerte est réservée au retrait et sur place.</p>' : ''}${T.sousTotal < L.minimum ? `<p class="astuce">Livraison dès ${euro(L.minimum)} : il manque ${euro(L.minimum - T.sousTotal)}.</p>` : ''}` : ''}<p class="total"><span>Total</span><span>${euro(t)}</span></p>`;
-    $('lignes').innerHTML = n ? lignes + somme : '<div class="vide"><p>Votre panier est vide.</p><button type="button" class="btn noir" data-fermer>Voir la carte</button></div>';
+    $('lignes').innerHTML = n ? lignes + propose() + somme : '<div class="vide"><p>Votre panier est vide.</p><button type="button" class="btn noir" data-fermer>Voir la carte</button></div>';
     $('resume').innerHTML = `<h2>Votre commande</h2>${n ? `<div class="defile">${lignes}</div>${somme}<button type="button" class="btn jaune large" data-finir>Finaliser la commande</button>` : '<p class="creux">Votre panier est vide. Choisissez un plat pour commencer.</p>'}`;
     majPoints(t); majValider();
   }
@@ -186,6 +194,7 @@
     const b = e.target.closest('button'); if (!b) return;
     if ('finir' in b.dataset) return ouvrirPanier();
     if (b.dataset.modif) { const i = +b.dataset.modif; $('panier').close(); return ouvrirProduit(MENU.articles[panier[i].id], null, i); }
+    if (b.dataset.dessert) { ajouter({ id: b.dataset.dessert, format: b.dataset.format, qte: 1, options: {} }); return $('lignes').querySelector('.ligne:last-of-type [data-q="1"]')?.focus(); }
     if (b.dataset.retirer) panier.splice(+b.dataset.retirer, 1);
     else if (b.dataset.q) { const l = panier[+b.dataset.i]; l.qte = Math.min(20, l.qte + +b.dataset.q); if (l.qte < 1) panier.splice(+b.dataset.i, 1); }
     else return;
