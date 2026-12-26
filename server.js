@@ -2,6 +2,7 @@
 // Serveur du site : fichiers, commandes, paiement Stripe, écran cuisine. Aucune dépendance.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const MENU = require('./public/menu.js'), G = require('./gestion.js'), F = require('./comptes.js'), P = require('./pages.js');
+const { ecran } = require('./ecran.js');
 try { process.loadEnvFile(path.join(__dirname, '.env')); } catch {}
 
 const E = process.env;
@@ -367,6 +368,7 @@ async function traiter(req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') throw new Refus('Méthode non autorisée.', 405);
   let nom; try { nom = decodeURIComponent(chemin); } catch { throw new Refus('Adresse invalide.'); }
   if (nom === '/' || nom === '/index.html') { res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' }); return res.end(pageAccueil()); }
+  if (nom === '/ecran') { res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' }); return res.end(ecran({ config, MENU, offres: offresEnCours(), site: SITE }, u.searchParams.get('vues'), u.searchParams.get('duree'))); }
   if (Object.hasOwn(P.PAGES, nom)) { res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' }); return res.end(P.page(nom, { config, MENU, site: SITE, test: !!E.MODE_TEST, pizzaOfferte: !!offresEnCours().pizza })); }
   if (nom === '/robots.txt' || nom === '/sitemap.xml') { res.writeHead(200, { 'Content-Type': nom === '/robots.txt' ? 'text/plain; charset=utf-8' : 'application/xml; charset=utf-8' }); return res.end(nom === '/robots.txt' ? P.robots(SITE) : P.plan(SITE)); }
   const f = path.join(PUB, nom);

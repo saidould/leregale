@@ -80,3 +80,7 @@ Les remboursements se font dans Stripe. Les commandes sont dans `DATA_DIR/comman
 ```bash
 npm test
 ```
+
+## Menu sur les télévisions
+
+`/ecran` fait défiler toute la carte. `/ecran?vues=burgers,tacos&duree=20` choisit les vues et les secondes par page. L'adresse se prépare dans Gestion > Écrans menu. L'écran relit la carte chaque minute.

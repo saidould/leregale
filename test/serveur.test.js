@@ -305,3 +305,11 @@ test('livraison : cachée par défaut, adresse, minimum, frais, offre pizza et p
     const x = { id: 'f', points: 0 }; require('../comptes.js').gagner({ clients: [x], offres: db.offres }, { clientId: 'f', total: 3370, frais: 690 }); assert.equal(x.points, 26);
   } finally { E.MODE_TEST = '1'; db.livraison = G.LIVRAISON; }
 });
+
+test('écran menu : vues choisies, prix et ruptures à jour, public', async () => {
+  const lire = async q => { const r = await fetch(base + '/ecran' + q); assert.equal(r.status, 200); return r.text(); }, n = t => t.split('<section>').length - 1;
+  const tout = await lire(''); assert.equal(n(tout), 7); assert.match(tout, /noindex/); assert.match(tout, /1 achetée/); assert.doesNotMatch(tout, /undefined|NaN/);
+  assert.equal(n(await lire('?vues=burgers,x,<script>')), 1); assert.equal(n(await lire('?vues=__proto__')), 7); assert.match(await lire('?duree=abc'), /15000/);
+  const M = require('../public/menu.js'); M.appliquer({ prix: {}, rupture: { cheese: true } });
+  try { assert.match(await lire('?vues=burgers'), /Épuisé/); } finally { M.appliquer({ prix: {}, rupture: {} }); }
+});
