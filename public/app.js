@@ -68,8 +68,25 @@
     const a = MENU.articles[b.dataset.id];
     if (a.options.length || (a.formats.length > 1 && !b.closest('.pizza'))) return ouvrirProduit(a, b.dataset.format);
     ajouter({ id: a.id, format: b.dataset.format, qte: 1, options: {} });
+    if (b.closest('.pizza') && calcul().pizzaSeule) return ouvrirDeuxieme();
     if (!large.matches) ouvrirPanier();
   });
+
+  /* ---------- Offre : choix de la 2e pizza ---------- */
+  let versPanier = false;
+  function ouvrirDeuxieme(depuisPanier) {
+    versPanier = !!depuisPanier || !large.matches;
+    const p = toutes.flatMap(a => a.formats.map(f => f.prix)), egal = p.every(x => x === p[0]);
+    $('d-texte').textContent = egal ? 'Elle est offerte. Vous pouvez reprendre la même ou en choisir une autre.' : 'La moins chère des deux est offerte. Vous pouvez reprendre la même ou en choisir une autre.';
+    $('d-liste').innerHTML = MENU.categories.find(c => c.id === 'pizzas').articles.map(g => `<h3>${esc(g.titre)}</h3><div>${g.liste.filter(a => !a.epuise).flatMap(a => a.formats.map(f =>
+      `<button type="button" data-id="${a.id}" data-format="${f.id}"><img src="img/${g.photo}.webp" alt="" width="260" height="260"><span><b>${esc(a.nom)}${a.formats.length > 1 ? ' ' + esc(f.nom) : ''}</b><small>${esc(a.formats[0].desc)}</small></span><i>${egal ? 'Offerte' : euro(f.prix)}</i></button>`)).join('')}</div>`).join('');
+    $('panier').close(); $('deuxieme').showModal(); $('deuxieme').scrollTop = 0;
+  }
+  $('d-liste').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    ajouter({ id: b.dataset.id, format: b.dataset.format, qte: 1, options: {} }); $('deuxieme').close();
+  });
+  $('deuxieme').addEventListener('close', () => { if (versPanier) ouvrirPanier(); });
 
   /* ---------- Composition d'un article ---------- */
   let en = null;
@@ -165,7 +182,7 @@
     const lignes = panier.map((l, i) => { const c = MENU.calculer(l); return `<div class="ligne"><div><strong>${esc(c.nom)}</strong><b>${euro(c.total)}</b></div>${c.details.length ? `<p>${c.details.map(esc).join('<br>')}</p>` : ''}
       <div><span>${MENU.articles[l.id].options.length ? `<button type="button" class="lien" data-modif="${i}">Modifier</button>` : ''}<button type="button" class="lien" data-retirer="${i}">Retirer</button></span>
       <div class="qte"><button type="button" data-i="${i}" data-q="-1" aria-label="Un de moins">−</button><output>${l.qte}</output><button type="button" data-i="${i}" data-q="1" aria-label="Un de plus">+</button></div></div></div>`; }).join('');
-    const somme = `${T.remises.map(r => `<p class="remise"><span>${esc(r.nom)}</span><span>−${euro(r.montant)}</span></p>`).join('')}${T.pizzaSeule ? '<p class="astuce">Ajoutez une 2e pizza : elle est offerte.</p>' : ''}${livre() ? `<p class="total frais"><span>Livraison</span><span>${euro(L.frais)}</span></p>${OFFRES.pizza && !L.pizza ? '<p class="petit">La 2e pizza offerte est réservée au retrait et sur place.</p>' : ''}${T.sousTotal < L.minimum ? `<p class="astuce">Livraison dès ${euro(L.minimum)} : il manque ${euro(L.minimum - T.sousTotal)}.</p>` : ''}` : ''}<p class="total"><span>Total</span><span>${euro(t)}</span></p>`;
+    const somme = `${T.remises.map(r => `<p class="remise"><span>${esc(r.nom)}</span><span>−${euro(r.montant)}</span></p>`).join('')}${T.pizzaSeule ? '<button type="button" class="astuce choix2" data-deuxieme><span>2e pizza offerte</span><b>Choisir ma pizza</b></button>' : ''}${livre() ? `<p class="total frais"><span>Livraison</span><span>${euro(L.frais)}</span></p>${OFFRES.pizza && !L.pizza ? '<p class="petit">La 2e pizza offerte est réservée au retrait et sur place.</p>' : ''}${T.sousTotal < L.minimum ? `<p class="astuce">Livraison dès ${euro(L.minimum)} : il manque ${euro(L.minimum - T.sousTotal)}.</p>` : ''}` : ''}<p class="total"><span>Total</span><span>${euro(t)}</span></p>`;
     $('lignes').innerHTML = n ? lignes + propose() + somme : '<div class="vide"><p>Votre panier est vide.</p><button type="button" class="btn noir" data-fermer>Voir la carte</button></div>';
     $('resume').innerHTML = `<h2>Votre commande</h2>${n ? `<div class="defile">${lignes}</div>${somme}<button type="button" class="btn jaune large" data-finir>Finaliser la commande</button>` : '<p class="creux">Votre panier est vide. Choisissez un plat pour commencer.</p>'}`;
     majPoints(t); majValider();
@@ -193,6 +210,7 @@
   for (const zone of ['lignes', 'resume']) $(zone).addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if ('finir' in b.dataset) return ouvrirPanier();
+    if ('deuxieme' in b.dataset) return ouvrirDeuxieme(zone === 'lignes');
     if (b.dataset.modif) { const i = +b.dataset.modif; $('panier').close(); return ouvrirProduit(MENU.articles[panier[i].id], null, i); }
     if (b.dataset.dessert) { ajouter({ id: b.dataset.dessert, format: b.dataset.format, qte: 1, options: {} }); return $('lignes').querySelector('.ligne:last-of-type [data-q="1"]')?.focus(); }
     if (b.dataset.retirer) panier.splice(+b.dataset.retirer, 1);
