@@ -47,7 +47,7 @@
       { id: 'tacos', nom: 'Tacos', img: 'tacos', options: ['viandes', 'sauces', 'supplements', 'boisson'], formats: [v('simple', 'Simple', 1050, '1 viande', { viandes: 1 }), v('double', 'Double', 1200, '2 viandes', { viandes: 2 }), v('triple', 'Triple', 1300, '3 viandes', { viandes: 3 })] }
     ] },
     { id: 'pizzas', nom: 'Pizzas', note: '', articles: [
-      { titre: 'Base sauce tomate', liste: [
+      { titre: 'Base sauce tomate', photo: 'pizza-tomate', liste: [
         pizza('margherita', 'Margherita', 'Sauce tomate, mozzarella, origan'),
         pizza('reine', 'Reine', 'Sauce tomate, mozzarella, jambon, champignon, origan'),
         pizza('tunisienne', 'Tunisienne', 'Sauce tomate, mozzarella, harissa, thon, poivron, œuf, origan'),
@@ -58,7 +58,7 @@
         pizza('4-fromages', '4 fromages', 'Sauce tomate, mozzarella, chèvre, brie, bleu, origan'),
         pizza('campione', 'Campione', 'Sauce tomate, mozzarella, viande hachée, champignon, œuf, origan'),
         pizza('mexicaine', 'Mexicaine', 'Sauce tomate, mozzarella, viande hachée, merguez, poivron, olive, origan')] },
-      { titre: 'Base crème fraîche', liste: [
+      { titre: 'Base crème fraîche', photo: 'pizza-creme', liste: [
         pizza('milano', 'Milano', 'Crème fraîche, mozzarella, lardon, pomme de terre, œuf, origan'),
         pizza('chevre-miel', 'Chèvre miel', 'Crème fraîche, mozzarella, chèvre, miel, origan'),
         pizza('chicago', 'Chicago', 'Crème fraîche, mozzarella, viande hachée, jambon de dinde, origan'),

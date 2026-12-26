@@ -27,7 +27,7 @@
     <img src="img/${a.img}.webp" alt="${esc(a.nom)}" width="960" height="720" loading="lazy">
     <div><h3>${esc(a.nom)}</h3><p>${esc(une ? a.formats[0].desc : ou(a.formats.map(f => f.nom)))}</p>
     <div class="prix"><b>${varie ? '<small>dès</small> ' : ''}${euro(min(a))}</b>${a.epuise ? '<span class="fin">Épuisé</span>' : `<button type="button" class="btn jaune" data-id="${a.id}" data-format="${a.formats[0].id}" aria-label="${a.options.length || !une ? 'Choisir' : 'Ajouter'} ${esc(a.nom)}">${a.options.length || !une ? 'Choisir' : 'Ajouter'}</button>`}</div></div></article>`; };
-  const pizza = a => `<div class="pizza ${a.epuise ? 'epuise' : ''}" id="plat-${a.id}"><h4>${esc(a.nom)}</h4><p>${esc(a.formats[0].desc)}</p><div>${a.epuise ? '<span class="fin">Épuisé</span>' : a.formats.map(f =>
+  const pizza = photo => a => `<div class="pizza ${a.epuise ? 'epuise' : ''}" id="plat-${a.id}"><img src="img/${photo}.webp" alt="" width="260" height="260" loading="lazy"><h4>${esc(a.nom)}</h4><p>${esc(a.formats[0].desc)}</p><div>${a.epuise ? '<span class="fin">Épuisé</span>' : a.formats.map(f =>
     `<button type="button" data-id="${a.id}" data-format="${f.id}" aria-label="Ajouter ${esc(a.nom)} ${f.nom}, ${euro(f.prix)}">${f.nom} <b>${euro(f.prix)}</b></button>`).join('')}</div></div>`;
   const toutes = MENU.categories.find(c => c.id === 'pizzas').articles.flatMap(g => g.liste);
   const prixPizzas = toutes[0].formats.map((f, i) => { const p = toutes.map(a => a.formats[i].prix), m = Math.min(...p); return `${f.nom} ${p.some(x => x !== m) ? 'dès ' : ''}${euro(m)}`; }).join(', ');
@@ -36,7 +36,7 @@
   document.querySelector('.p-assiette em').textContent = `Frites et boisson, ${euro(min(MENU.articles.assiette))}`;
   $('carte').innerHTML = MENU.categories.map(c => `<section class="rayon" id="${c.id}">
     ${c.id === 'pizzas' ? `<div class="banniere"><div><h2>${esc(c.nom)}</h2><p>${prixPizzas}</p></div><img src="img/hero-pizza1.webp" alt="" loading="lazy"></div>` : `<h2>${esc(c.nom)}</h2>${c.note ? `<p class="note">${esc(c.note)}</p>` : ''}`}
-    ${c.articles[0].liste ? c.articles.map(g => `<div class="groupe"><h3>${esc(g.titre)}</h3><div class="pizzas">${g.liste.map(pizza).join('')}</div></div>`).join('')
+    ${c.articles[0].liste ? c.articles.map(g => `<div class="groupe"><h3>${esc(g.titre)}</h3><div class="pizzas">${g.liste.map(pizza(g.photo)).join('')}</div></div>`).join('') + '<p class="petit">Photos d’illustration : la garniture change selon la pizza.</p>'
       : `<div class="grille">${c.articles.map(fiche).join('')}</div>`}</section>`).join('');
   const plats = c => c.articles.flatMap(a => a.liste || [a]);
   /* ---------- Recherche (sans accents ni majuscules) ---------- */
@@ -52,7 +52,7 @@
     $('nav').hidden = q.length > 0; $('rien').hidden = n > 0;
   });
 
-  const MINI = { burgers: 'country', sandwichs: 'tremblay', tacos: 'tacos', pizzas: 'pizza1', assiettes: 'salade', desserts: 'magnum' };
+  const MINI = { burgers: 'country', sandwichs: 'tremblay', tacos: 'tacos', pizzas: 'pizza', assiettes: 'salade', desserts: 'magnum' };
   $('nav').innerHTML = MENU.categories.map(c => `<a href="#${c.id}"><img src="img/mini-${MINI[c.id]}.webp" alt="">${esc(c.court || c.nom)}</a>`).join('');
   const vue = new IntersectionObserver(es => es.forEach(e => {
     if (!e.isIntersecting) return;
@@ -122,24 +122,25 @@
 
   /* ---------- Vitrine d'accueil : les plats mis en avant ---------- */
   const VEDETTES = ['chicken', 'tacos', 'kebab', 'le-tremblay', 'assiette'], dispo = VEDETTES.filter(id => !MENU.articles[id].epuise);
-  const UNE = (dispo.length ? dispo : VEDETTES).map(id => { const a = MENU.articles[id]; return { a, f: a.formats[0], nom: a.nom }; });
-  $('vitrine').innerHTML = `${UNE.map((u, i) => `<img src="img/hero-${u.a.img}.webp" alt="${esc(u.nom)}" ${i ? '' : 'fetchpriority="high"'}>`).join('')}
+  const UNE = (dispo.length ? dispo : VEDETTES).map(id => { const a = MENU.articles[id]; return { a, img: a.img, prix: a.formats[0].prix, des: a.formats.length > 1, nom: a.nom }; });
+  if (toutes.some(a => !a.epuise)) { const p = toutes.map(a => min(a)), m = Math.min(...p); UNE.splice(1, 0, { rayon: 'pizzas', img: 'pizza', prix: m, des: p.some(x => x !== m), nom: 'Pizzas' }); } // mène au rayon
+  $('vitrine').innerHTML = `${UNE.map((u, i) => `<img src="img/hero-${u.img}.webp" alt="${esc(u.nom)}" ${i ? '' : 'fetchpriority="high"'}>`).join('')}
     <button type="button" id="v-choisir"><span id="v-nom"></span><b id="v-prix"></b><i>Choisir</i></button>`;
-  $('vignettes').innerHTML = UNE.map((u, i) => `<button type="button" data-v="${i}"><img src="img/mini-${u.a.img}.webp" alt=""><span>${esc(u.nom)}</span></button>`).join('');
+  $('vignettes').innerHTML = UNE.map((u, i) => `<button type="button" data-v="${i}"><img src="img/mini-${u.img}.webp" alt=""><span>${esc(u.nom)}</span></button>`).join('');
   let une = 0, tours = 0;
   function montrer(i) {
     une = i; const u = UNE[i];
     $('vitrine').querySelectorAll('img').forEach((x, k) => { x.classList.toggle('actif', k === i); x.ariaHidden = k !== i; });
     $('vignettes').querySelectorAll('button').forEach((x, k) => x.setAttribute('aria-pressed', k === i));
-    $('v-nom').textContent = u.nom + (u.a.formats.length > 1 ? ', dès' : ''); $('v-prix').textContent = euro(u.f.prix);
+    $('v-nom').textContent = u.nom + (u.des ? ', dès' : ''); $('v-prix').textContent = euro(u.prix);
   }
   montrer(0);
   // Un seul tour automatique, arrêté dès que le visiteur touche à la vitrine.
   const defile = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : setInterval(() => { if (document.querySelector('dialog[open]')) return; montrer((une + 1) % UNE.length); if (++tours >= UNE.length) clearInterval(defile); }, 4500);
   for (const e of ['pointerenter', 'focusin', 'click']) for (const z of ['vitrine', 'vignettes']) $(z).addEventListener(e, () => clearInterval(defile));
   $('vignettes').addEventListener('click', e => { const b = e.target.closest('button'); if (b) montrer(+b.dataset.v); });
-  $('v-choisir').hidden = !dispo.length;
-  $('v-choisir').onclick = () => ouvrirProduit(UNE[une].a, UNE[une].f.id);
+  $('v-choisir').hidden = !dispo.length && !UNE.some(u => u.rayon);
+  $('v-choisir').onclick = () => { const u = UNE[une]; if (u.rayon) $(u.rayon).scrollIntoView(); else ouvrirProduit(u.a, u.a.formats[0].id); };
 
   /* ---------- Panier et commande ---------- */
   function ajouter(l) {
