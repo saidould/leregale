@@ -83,4 +83,4 @@ npm test
 
 ## Menu sur les télévisions
 
-`/ecran` fait défiler toute la carte. `/ecran?vues=burgers,tacos&duree=20` choisit les vues et les secondes par page. L'adresse se prépare dans Gestion > Écrans menu. L'écran relit la carte chaque minute.
+Quatre écrans animés : `/ecran1` (burgers et tacos), `/ecran2` (sandwichs), `/ecran3` (pizzas), `/ecran4` (assiettes, snacks, desserts). `/ecran` permet de choisir avec la télécommande. Chaque écran relit la carte toutes les minutes.
