@@ -69,12 +69,12 @@ footer{position:absolute;z-index:2;left:0;right:0;bottom:0;height:2.6rem;backgro
 @keyframes tourne{to{transform:rotate(360deg)}}@keyframes entre{from{transform:translateX(-30rem) scale(.6) rotate(-8deg)}to{transform:none}}@keyframes flotte{from{transform:none}to{transform:translateY(-1.1rem) scale(1.05) rotate(1.5deg)}}@keyframes glisse{from{transform:translateX(-36rem)}to{transform:none}}@keyframes respire{from{transform:none}to{transform:scale(1.05)}}@keyframes monte{from{transform:translateY(4rem);opacity:0}to{transform:none;opacity:1}}@keyframes roule{from{transform:translateX(38rem) rotate(200deg)}to{transform:none}}@keyframes bat{0%,60%,100%{transform:none}30%{transform:scale(1.045)}}`;
 
 const debut = (config, t) => `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${h(t)}, ${h(config.nom)}</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><style>${CSS}</style></head><body>`;
-const pied = config => `<footer><b>${h(config.nom)}</b><span>${h(config.telephone)}</span><span>Prix TTC. Photos non contractuelles. Allergènes : demandez à l’équipe.</span></footer>`;
+const pied = (config, site) => `<footer><b>${h(config.nom)}</b><span>${h(config.telephone)}</span><span>Prix TTC. Photos non contractuelles. Allergènes : demandez à l’équipe ou voir ${h(site.replace(/^https?:\/\//, ''))}/allergenes</span></footer>`;
 
 function ecran(n, { config, MENU, offres, site }) {
-  if (!Object.hasOwn(ECRANS, n)) return `${debut(config, 'Écrans menu')}<nav class="choix">${Object.entries(ECRANS).map(([k, t]) => `<a href="/ecran${k}"><b>Écran ${k}</b>${h(t)}</a>`).join('')}</nav>${pied(config)}</body></html>`;
+  if (!Object.hasOwn(ECRANS, n)) return `${debut(config, 'Écrans menu')}<nav class="choix">${Object.entries(ECRANS).map(([k, t]) => `<a href="/ecran${k}"><b>Écran ${k}</b>${h(t)}</a>`).join('')}</nav>${pied(config, site)}</body></html>`;
   const R = Object.fromEntries(MENU.categories.map(c => [c.id, c]));
-  return `${debut(config, 'Écran ' + n)}${rendu[n](R, { MENU, pizza: offres.pizza, fid: offres.fidelite, domaine: site.replace(/^https?:\/\//, '') })}${pied(config)}
+  return `${debut(config, 'Écran ' + n)}${rendu[n](R, { MENU, pizza: offres.pizza, fid: offres.fidelite, domaine: site.replace(/^https?:\/\//, '') })}${pied(config, site)}
 <script>(function(){var v=document.querySelectorAll('.v'),l=document.querySelectorAll('[data-l]'),n=(parseInt(location.hash.slice(1),10)||0)%(v.length||1),vu=null,t,i;
 function voir(k){if(!v.length)return;v[n].className=v[n].className.replace(' on','');n=(k+v.length)%v.length;v[n].className+=' on';for(i=0;i<l.length;i++)l[i].className=l[i].className.replace(' vu','')+(l[i].getAttribute('data-l')===v[n].getAttribute('data-v')?' vu':'');clearTimeout(t);if(v.length>1)t=setTimeout(function(){voir(n+1)},7000)}voir(n);
 document.onkeydown=function(e){if(e.keyCode===39)voir(n+1);if(e.keyCode===37)voir(n-1);if(e.keyCode===13)plein()};document.onclick=plein;

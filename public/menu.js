@@ -155,6 +155,15 @@
     return { brut, remises, sousTotal, total: total + (o.frais || 0), pointsUtilises, pizzaSeule: !!o.pizza && prix.length % 2 === 1 };
   }
 
-  const MENU = { totaux, groupes, categories, articles, limites, calculer, cles, appliquer };
+  // Les 14 allergènes à déclarer. Rien n'est supposé : un plat sans déclaration est « non indiqué ».
+  const ALLERGENES = { gluten: 'Gluten', crustaces: 'Crustacés', oeufs: 'Œufs', poisson: 'Poisson', arachides: 'Arachides', soja: 'Soja', lait: 'Lait', noix: 'Fruits à coque', celeri: 'Céleri', moutarde: 'Moutarde', sesame: 'Sésame', sulfites: 'Sulfites', lupin: 'Lupin', mollusques: 'Mollusques' };
+  const composants = () => [...categories.map(c => ({ titre: c.nom, liste: c.articles.flatMap(a => a.liste || [a]).map(a => ({ cle: a.id, nom: a.nom })) })),
+    { titre: 'Choix : pains, sauces, viandes, suppléments et boissons', liste: [...new Set(Object.values(groupes).flatMap(g => g.choix.map(x => x.nom)))].map(nom => ({ cle: 'choix:' + nom, nom })) }];
+  function allergenes(lignes, decl) {
+    const cles = lignes.flatMap(l => [l.id, ...Object.values(l.options || {}).flat().map(n => 'choix:' + n)]), a = new Set(cles.flatMap(k => decl[k] || []));
+    return { liste: Object.keys(ALLERGENES).filter(k => a.has(k)).map(k => ALLERGENES[k]), manque: cles.some(k => !Object.hasOwn(decl, k)) };
+  }
+
+  const MENU = { ALLERGENES, composants, allergenes, totaux, groupes, categories, articles, limites, calculer, cles, appliquer };
   if (typeof module !== 'undefined' && module.exports) module.exports = MENU; else racine.MENU = MENU;
 })(typeof self !== 'undefined' ? self : this);

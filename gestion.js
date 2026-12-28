@@ -78,6 +78,13 @@ function modifierCarte(MENU, modifs, b) {
   }
 }
 
+function allergenes(MENU, decl, b) {
+  if (!MENU.composants().some(g => g.liste.some(x => x.cle === b.cle))) erreur('Article inconnu.');
+  if (b.liste === null) return void delete decl[b.cle];
+  if (!Array.isArray(b.liste) || !b.liste.every(k => typeof k === 'string' && Object.hasOwn(MENU.ALLERGENES, k))) erreur('Allergène inconnu.');
+  decl[b.cle] = [...new Set(b.liste)];
+}
+
 function offres(b) {
   const p = b.pizza || {}, f = b.fidelite || {}, date = d => d === '' || dateValide(d) ? d : erreur('Date invalide.');
   const entier = (x, a, z, m) => Number.isInteger(x) && x >= a && x <= z ? x : erreur(m);
@@ -175,4 +182,4 @@ function modifierStock(db, b, MENU, nouvelId) {
   else erreur('Action inconnue.');
   noter(db, x, x.qte - avant, MOTIFS[b.motif]);
 }
-module.exports = { MOYENS, offres, stats, entre, periode, reglages, livraison, LIVRAISON, modifierCarte, modifierStock, sortirStock, rentrerStock, dateParis, plusJours };
+module.exports = { allergenes, MOYENS, offres, stats, entre, periode, reglages, livraison, LIVRAISON, modifierCarte, modifierStock, sortirStock, rentrerStock, dateParis, plusJours };

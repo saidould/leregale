@@ -191,6 +191,8 @@
     $('lignes').innerHTML = n ? lignes + propose() + somme : '<div class="vide"><p>Votre panier est vide.</p><button type="button" class="btn noir" data-fermer>Voir la carte</button></div>';
     $('resume').innerHTML = `<h2>Votre commande</h2>${n ? `<div class="defile">${lignes}</div>${somme}<button type="button" class="btn jaune large" data-finir>Finaliser la commande</button>` : '<p class="creux">Votre panier est vide. Choisissez un plat pour commencer.</p>'}`;
     if (livre()) majHeures();
+    { const { liste, manque } = MENU.allergenes(panier, SITE.allergenes || {});
+      $('allergie').innerHTML = `<b>Allergènes de votre commande :</b> ${liste.length ? esc(liste.join(', ')) + '.' : manque ? '' : 'aucun des 14 allergènes à déclarer.'} ${manque ? `${liste.length ? 'Une partie n’est' : 'ils ne sont'} pas encore indiqué${liste.length ? 'e' : 's'}. En cas d’allergie, appelez le ${esc(SITE.telephone)} avant de commander.` : ''} <a href="/allergenes" target="_blank" rel="noopener">Voir le détail</a>`; }
     majPoints(t); majValider();
   }
   const choisi = n => document.querySelector(`input[name="${n}"]:checked`).value;
@@ -407,8 +409,8 @@
     $('statut').textContent = en ? `Ouvert jusqu’à ${en[1]}` : suivant ? `Fermé, ouvre à ${suivant[0]}` : 'Fermé pour aujourd’hui';
   }
   statut(); setInterval(statut, 60000);
-  $('l-liste').innerHTML = [['Société', 'societe'], ['SIRET', 'siret'], ['Siège', 'siege'], ['Responsable de la publication', 'responsable'], ['Hébergeur', 'hebergeur'], ['Médiateur de la consommation', 'mediateur']]
-    .map(([t, k]) => `<dt>${t}</dt><dd>${esc(SITE.mentions?.[k] || 'À compléter')}</dd>`).join('');
+  $('l-liste').innerHTML = [['Société', 'societe'], ['SIRET', 'siret'], ['Siège', 'siege'], ['Responsable de la publication', 'responsable'], ['Hébergeur', 'hebergeur'], ['Médiateur de la consommation', 'mediateur']].filter(([, k]) => SITE.mentions?.[k])
+    .map(([t, k]) => `<dt>${t}</dt><dd>${esc(SITE.mentions[k])}</dd>`).join('');
   $('ouvrir-mentions').onclick = () => $('mentions').showModal();
   if (SITE.demo) { $('etat').textContent = 'Version de démonstration : aucune commande n’est envoyée.'; $('etat').hidden = false; }
   else if (SITE.test) { $('etat').textContent = 'Site en test : les commandes ne sont pas préparées.'; $('etat').hidden = false; }

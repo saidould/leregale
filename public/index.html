@@ -76,7 +76,7 @@
       <details><summary>Puis-je choisir mon heure de retrait&nbsp;?</summary><p>Quand le restaurant est ouvert, votre commande est préparée dès que possible. Quand il est fermé, vous choisissez votre heure pour l’ouverture suivante.</p></details>
       <details><summary>Acceptez-vous les cartes resto&nbsp;?</summary><p id="faq-resto"></p></details>
       <details id="faq-ligne"><summary>Le paiement en ligne est-il sécurisé&nbsp;?</summary><p>Oui. Vous payez sur la page de Stripe, un prestataire de paiement spécialisé. Le restaurant ne voit jamais votre numéro de carte.</p></details>
-      <details><summary>Où trouver les allergènes&nbsp;?</summary><p>La liste est disponible au restaurant. En cas d’allergie, renseignez-vous avant de commander.</p></details>
+      <details><summary>Où trouver les allergènes&nbsp;?</summary><p>Sur la page <a href="/allergenes">Allergènes</a>, et dans votre panier avant de payer. En cas d’allergie, appelez le restaurant avant de commander.</p></details>
       <details><summary>Comment modifier ou annuler une commande&nbsp;?</summary><p>Contactez le restaurant au plus vite avec votre numéro de commande. Une fois la préparation commencée, ce n’est plus toujours possible.</p></details>
     </div>
   </section>
@@ -86,6 +86,7 @@
   <p class="logo" data-nom>LE REGALE</p>
   <p id="pied-adresse"></p>
   <button type="button" id="ouvrir-mentions" class="lien">Mentions légales et confidentialité</button>
+  <p><a href="/allergenes" class="lien">Allergènes</a></p>
   <p>Photos non contractuelles.</p>
   <div class="autres"><!--PAGES--></div>
 </footer>
@@ -129,6 +130,7 @@
       <label><input type="radio" name="paiement" value="resto"><span>Carte resto au comptoir</span></label>
       <label><input type="radio" name="paiement" value="especes"><span>Espèces au comptoir</span></label></div>
       <p id="info-resto" class="petit" hidden></p></fieldset>
+    <p id="allergie" class="note-al"></p>
     <p id="erreur" class="erreur" role="alert" hidden></p>
     <button class="btn rouge large" id="valider"></button>
     <p class="petit">Votre nom et votre téléphone servent à préparer cette commande et, si vous avez un compte, à le gérer.</p>

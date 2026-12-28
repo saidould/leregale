@@ -35,6 +35,17 @@ function page(chemin, { config, MENU, site, test, pizzaOfferte }) {
 <div class="autres">${liens(chemin)}</div></main>
 <footer><p class="logo">${h(config.nom)}</p><p>${h(config.adresse)}</p><p>Photos non contractuelles.</p></footer></body></html>`;
 }
+function allergenes({ config, MENU, decl, site, test }) {
+  const tel = `<a href="tel:${h(config.telephone.replace(/\s/g, ''))}">${h(config.telephone)}</a>`, N = MENU.ALLERGENES;
+  const dire = k => !Object.hasOwn(decl, k) ? '<span class="gris">Pas encore indiqué</span>' : decl[k].length ? Object.keys(N).filter(x => decl[k].includes(x)).map(x => h(N[x])).join(', ') : 'Aucun des 14';
+  return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${h(`Allergènes | ${config.nom}`)}</title>${test ? '<meta name="robots" content="noindex">' : ''}<link rel="canonical" href="${h(site)}/allergenes"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css"></head><body>
+<header><a class="logo" href="/">${h(config.nom)}</a><a class="btn jaune" href="/#la-carte">Voir la carte</a></header>
+<main class="page"><h1>Allergènes</h1><p class="intro">Pour un plat composé, regardez le plat et chacun de vos choix : pain, sauce, viande, supplément, boisson.</p>
+<p class="astuce">En cas d’allergie, appelez le ${tel} avant de commander. Tout est préparé dans la même cuisine : des traces sont possibles. Si un plat n’est pas encore indiqué, ne supposez pas qu’il est sans allergène.</p>
+${MENU.composants().map(g => `<section><h2>${h(g.titre)}</h2><dl class="allerg">${g.liste.map(x => `<div><dt>${h(x.nom)}</dt><dd>${dire(x.cle)}</dd></div>`).join('')}</dl></section>`).join('')}
+<section><h2>Les 14 allergènes à déclaration obligatoire</h2><p>${Object.values(N).map(h).join(', ')}.</p></section></main>
+<footer><p class="logo">${h(config.nom)}</p><p>${h(config.adresse)}</p></footer></body></html>`;
+}
 const robots = site => `User-agent: *\nDisallow: /api/\n\nSitemap: ${site}/sitemap.xml\n`;
 const plan = site => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['/', ...Object.keys(PAGES)].map(u => `  <url><loc>${h(site + u)}</loc></url>`).join('\n')}\n</urlset>\n`;
-module.exports = { PAGES, page, liens, robots, plan };
+module.exports = { allergenes, PAGES, page, liens, robots, plan };

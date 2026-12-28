@@ -322,3 +322,17 @@ test('écrans menu : photos, prix, ruptures et offre à jour, publics', async ()
   const M = require('../public/menu.js'); M.appliquer({ prix: {}, rupture: { cheese: true } });
   try { const t = await lire(1); assert.match(t, /Épuisé/); assert.equal(n(t), 6); } finally { M.appliquer({ prix: {}, rupture: {} }); }
 });
+
+test('allergènes : rien de supposé, déclaration validée, visible par le client', async () => {
+  const M = require('../public/menu.js'), G = require('../gestion.js'), d = S.db.allergenes, l = [{ id: 'reine', options: {} }, { id: 'tacos', options: { sauces: ['Curry'] } }];
+  assert.deepEqual(M.allergenes(l, {}), { liste: [], manque: true });
+  for (const b of [{ cle: 'x', liste: [] }, { cle: '__proto__', liste: [] }, { cle: 'reine', liste: ['x'] }, { cle: 'reine', liste: ['constructor'] }, { cle: 'reine' }]) assert.throws(() => G.allergenes(M, d, b));
+  assert.match(await (await fetch(base + '/allergenes')).text(), /Pas encore indiqué/);
+  try {
+    G.allergenes(M, d, { cle: 'reine', liste: ['lait', 'gluten'] }); G.allergenes(M, d, { cle: 'tacos', liste: [] });
+    assert.deepEqual(M.allergenes(l, d), { liste: ['Gluten', 'Lait'], manque: true });
+    G.allergenes(M, d, { cle: 'choix:Curry', liste: ['moutarde'] }); assert.deepEqual(M.allergenes(l, d), { liste: ['Gluten', 'Lait', 'Moutarde'], manque: false });
+    assert.match(await (await fetch(base + '/allergenes')).text(), /Reine<\/dt><dd>Gluten, Lait/);
+  } finally { for (const k of Object.keys(d)) G.allergenes(M, d, { cle: k, liste: null }); }
+  assert.deepEqual(d, {});
+});

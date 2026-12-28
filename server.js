@@ -19,7 +19,7 @@ fs.mkdirSync(DATA, { recursive: true });
 const FICHIER = path.join(DATA, 'commandes.json');
 let db = { numero: 0, ouvert: true, commandes: [] };
 if (fs.existsSync(FICHIER)) db = JSON.parse(fs.readFileSync(FICHIER, 'utf8')); // illisible = arrêt, pour ne rien écraser
-db.modifs ??= { prix: {}, rupture: {} }; db.stock ??= []; db.reglages ??= {}; db.recettes ??= {}; db.mouvements ??= []; db.clients ??= [];
+db.modifs ??= { prix: {}, rupture: {} }; db.stock ??= []; db.reglages ??= {}; db.recettes ??= {}; db.mouvements ??= []; db.clients ??= []; db.allergenes ??= {};
 // Fidélité : 1 € = 1 point, 100 points = 5 € de remise. Réglable dans Gestion > Offres.
 db.offres ??= { pizza: { actif: true, du: '', au: '' }, fidelite: { actif: true, parEuro: 1, seuil: 100, valeur: 500 } };
 db.livraison ??= G.LIVRAISON;
@@ -246,7 +246,7 @@ async function traiter(req, res) {
 
   if (chemin === '/mode.js' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': TYPES['.js'], 'Cache-Control': 'no-store' });
-    return res.end('window.SITE=' + JSON.stringify({ ...config, demo: false, test: !!E.MODE_TEST, ouvert: db.ouvert, modifs: db.modifs, offres: offresEnCours(), livraison: livraisonEnCours(), google: GOOGLE, carte: carteEnLigne() }).replace(/</g, '\\u003c'));
+    return res.end('window.SITE=' + JSON.stringify({ ...config, demo: false, test: !!E.MODE_TEST, ouvert: db.ouvert, modifs: db.modifs, allergenes: db.allergenes, offres: offresEnCours(), livraison: livraisonEnCours(), google: GOOGLE, carte: carteEnLigne() }).replace(/</g, '\\u003c'));
   }
   if (chemin === '/api/commandes' && req.method === 'POST') {
     limiter(req, 'commande', 10);
@@ -346,7 +346,7 @@ async function traiter(req, res) {
     const du = u.searchParams.get('du'), au = u.searchParams.get('au');
     try {
       if (req.method === 'GET') {
-        if (chemin === '/api/gestion') return json({ nom: config.nom, test: !!E.MODE_TEST, ouvert: db.ouvert, aujourdhui: G.dateParis(Date.now()), modifs: db.modifs, stock: db.stock, recettes: db.recettes, mouvements: db.mouvements.slice(-100).reverse(), reglages: { horaires: config.horaires, moyens: config.moyens, delaiMinutes: config.delaiMinutes, fermetures: config.fermetures } });
+        if (chemin === '/api/gestion') return json({ nom: config.nom, test: !!E.MODE_TEST, ouvert: db.ouvert, aujourdhui: G.dateParis(Date.now()), modifs: db.modifs, allergenes: db.allergenes, stock: db.stock, recettes: db.recettes, mouvements: db.mouvements.slice(-100).reverse(), reglages: { horaires: config.horaires, moyens: config.moyens, delaiMinutes: config.delaiMinutes, fermetures: config.fermetures } });
         if (chemin === '/api/gestion/offres') return json({ offres: db.offres, livraison: db.livraison, carte: carteEnLigne(), clients: db.clients.map(c => ({ id: c.id, email: c.email || '', nom: c.nom, telephone: c.telephone, adresse: c.adresse || '', google: !!c.google, points: c.points, vu: c.vu || c.cree })).sort((a, b) => b.vu - a.vu) });
         if (chemin === '/api/gestion/stats') return json(G.stats(db.commandes, du, au));
         if (chemin === '/api/gestion/commandes') { G.periode(du, au); return json(G.entre(db.commandes, du, au).reverse().map(({ session, ...c }) => c)); }
@@ -355,6 +355,7 @@ async function traiter(req, res) {
         const b = await lireJson(req); let code;
         if (b.action === 'ouvert' && typeof b.ouvert === 'boolean') db.ouvert = b.ouvert;
         else if (b.action === 'carte') G.modifierCarte(MENU, db.modifs, b);
+        else if (b.action === 'allergenes') G.allergenes(MENU, db.allergenes, b);
         else if (b.action === 'reglages') db.reglages = G.reglages(b);
         else if (b.action === 'stock') G.modifierStock(db, b, MENU, crypto.randomUUID);
         else if (b.action === 'offres') db.offres = G.offres(b);
@@ -367,7 +368,7 @@ async function traiter(req, res) {
           else throw new Refus('Valeur invalide.');
         }
         else throw new Refus('Action inconnue.');
-        appliquer(); sauver(); return json({ ok: true, code, stock: db.stock, modifs: db.modifs, recettes: db.recettes, mouvements: db.mouvements.slice(-100).reverse() });
+        appliquer(); sauver(); return json({ ok: true, code, stock: db.stock, modifs: db.modifs, allergenes: db.allergenes, recettes: db.recettes, mouvements: db.mouvements.slice(-100).reverse() });
       }
     } catch (e) { if (e.gestion) throw new Refus(e.message); throw e; }
     throw new Refus('Page introuvable.', 404);
@@ -377,6 +378,7 @@ async function traiter(req, res) {
   if (nom === '/' || nom === '/index.html') { res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' }); return res.end(pageAccueil()); }
   if (/^\/ecran[1-4]?$/.test(nom)) { res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' }); return res.end(ecran(nom.slice(6), { config, MENU, offres: offresEnCours(), site: SITE })); }
   if (Object.hasOwn(P.PAGES, nom)) { res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' }); return res.end(P.page(nom, { config, MENU, site: SITE, test: !!E.MODE_TEST, pizzaOfferte: !!offresEnCours().pizza })); }
+  if (nom === '/allergenes') { res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' }); return res.end(P.allergenes({ config, MENU, decl: db.allergenes, site: SITE, test: !!E.MODE_TEST })); }
   if (nom === '/robots.txt' || nom === '/sitemap.xml') { res.writeHead(200, { 'Content-Type': nom === '/robots.txt' ? 'text/plain; charset=utf-8' : 'application/xml; charset=utf-8' }); return res.end(nom === '/robots.txt' ? P.robots(SITE) : P.plan(SITE)); }
   const f = path.join(PUB, nom);
   if (!f.startsWith(PUB + path.sep) || !TYPES[path.extname(f)] || !fs.existsSync(f)) throw new Refus('Page introuvable.', 404);
